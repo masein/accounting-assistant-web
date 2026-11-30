@@ -15,6 +15,7 @@
       const files = document.getElementById('support-files');
       const statusEl = document.getElementById('support-status');
       const badge = document.getElementById('support-badge');
+      const backdrop = document.getElementById('support-backdrop');
       let isOpen = false, after = null, attached = [], timer = null, sending = false;
 
       function appVersion() {
@@ -129,6 +130,7 @@
       function openPanel() {
         isOpen = true;
         panel.style.display = 'flex';
+        if (backdrop) backdrop.classList.add('show');
         btn.setAttribute('aria-expanded', 'true');
         after = null;
         load(true);
@@ -138,6 +140,7 @@
       function closePanel() {
         isOpen = false;
         panel.style.display = 'none';
+        if (backdrop) backdrop.classList.remove('show');
         btn.setAttribute('aria-expanded', 'false');
         schedule();
       }
@@ -145,6 +148,7 @@
 
       btn.addEventListener('click', () => (isOpen ? closePanel() : openPanel()));
       document.getElementById('support-close').addEventListener('click', closePanel);
+      if (backdrop) backdrop.addEventListener('click', closePanel);
       document.getElementById('support-attach').addEventListener('click', () => fileInput.click());
       fileInput.addEventListener('change', async () => {
         const f = fileInput.files && fileInput.files[0];

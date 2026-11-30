@@ -1560,4 +1560,9 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; vert
     .support-file-x { border: none; background: none; cursor: pointer; margin-inline-start: 0.3rem; }
     .support-compose { display: flex; align-items: flex-end; gap: 0.4rem; padding: 0.6rem 1rem 0.9rem;
       border-top: 1px solid var(--border); }
-    .support-compose textarea { flex: 1; resize: none; min-height: 2.6rem; max-height: 9rem; }
+    .support-compose textarea { flex: 1; resize: none; min-height: 2.6rem; max-height: 9rem; margin: 0; }
+    /* RTL (#57): the drawer opens at the inline end, beside its button (the left); its shadow falls on the page,
+       not off the screen, and a backdrop dims the page evenly — no hard edge, no grey strip, no half-cut words */
+    html[dir="rtl"] .support-panel { box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18); }
+    .support-backdrop { position: fixed; inset: 0; z-index: 1099; background: rgba(8, 18, 33, 0.45); display: none; }
+    html[dir="rtl"] .support-backdrop.show { display: block; }

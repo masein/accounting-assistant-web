@@ -938,13 +938,14 @@
       .notify-menu { position: static; }
       .notify-pop { inset-inline: 0; width: auto; top: calc(100% + 4px); max-height: 75vh; }
     }
-    /* The new reminder's fields in Persian and Arabic (#58): the fields' bottom margin made each row 50 px and
-       the Add button stretched to it and across its 145 px column, taller than the repeat list and far from
-       the text. One 38 px height for every control, and Add only as wide as its label, next to the list. */
-    html[dir="rtl"] .rem-form { align-items: center; }
-    html[dir="rtl"] .rem-form > input, html[dir="rtl"] .rem-form > select, html[dir="rtl"] .rem-form > .jdate,
-    html[dir="rtl"] .rem-form > .btn { height: 38px; min-height: 38px; margin: 0; }
-    html[dir="rtl"] .rem-form > .btn { justify-self: start; padding-block: 0; }
+    /* The new reminder's fields (#58): the fields' bottom margin made each row 50 px and the Add button
+       stretched to it and across its 145 px column, taller than the repeat list and far from the text.
+       One 38 px height for every control, and Add only as wide as its label, next to the list (start is
+       the list's side in either direction). */
+    .rem-form { align-items: center; }
+    .rem-form > input, .rem-form > select, .rem-form > .jdate,
+    .rem-form > .btn { height: 38px; min-height: 38px; margin: 0; }
+    .rem-form > .btn { justify-self: start; padding-block: 0; }
     .user-pop label { margin-bottom: .2rem; }
     /* ── Global polish ───────────────────────────────────────────────── */
     .results-table tbody tr:nth-child(even) td, .data-table tbody tr:nth-child(even) td { background: rgba(2,6,23,.022); }
@@ -1565,7 +1566,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; vert
     .support-files { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0 1rem; }
     .support-files:empty { display: none; }
     .support-file-x { border: none; background: none; cursor: pointer; margin-inline-start: 0.3rem; }
-    .support-compose { display: flex; align-items: flex-end; gap: 0.4rem; padding: 0.6rem 1rem 0.9rem;
+    .support-compose { display: flex; align-items: stretch; gap: 0.4rem; padding: 0.6rem 1rem 0.9rem;
       border-top: 1px solid var(--border); }
     .support-compose textarea { flex: 1; resize: none; min-height: 2.6rem; max-height: 9rem; margin: 0; }
     /* RTL (#57): the drawer opens at the inline end, beside its button (the left); its shadow falls on the page,
@@ -1573,8 +1574,6 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; vert
     html[dir="rtl"] .support-panel { box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18); }
     .support-backdrop { position: fixed; inset: 0; z-index: 1099; background: rgba(8, 18, 33, 0.45); display: none; }
     html[dir="rtl"] .support-backdrop.show { display: block; }
-    /* In Persian and Arabic (#58) Send (26–32 px) and the clip (38 px) sat at the foot of a taller message box:
-       both now take the box's height, beside it at the same gap */
-    html[dir="rtl"] .support-compose { align-items: stretch; }
-    html[dir="rtl"] .support-compose > textarea { margin: 0; }
-    html[dir="rtl"] .support-compose > .icon-btn, html[dir="rtl"] .support-compose > .btn { height: auto; min-height: 0; margin: 0; }
+    /* Send (26–32 px) and the clip (38 px) sat at the foot of a taller message box (#58): both now take the
+       box's height, beside it at the same gap, in either direction */
+    .support-compose > .icon-btn, .support-compose > .btn { height: auto; min-height: 0; margin: 0; }

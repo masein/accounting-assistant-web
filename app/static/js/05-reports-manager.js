@@ -209,8 +209,8 @@
 
         const health = document.getElementById('health-wrap');
         health.innerHTML = `
-          <div style="font-size:1.15rem; font-weight:700; margin-bottom:0.45rem;">${escapeHtml(t('scoreLabel'))}: ${escapeHtml(data.health_score)}/100</div>
-          ${(data.health_issues || []).map(i => `<div style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(localizeDynamicText(i.label))}: ${escapeHtml(i.count)} (${Math.round((i.ratio || 0) * 100)}%)</div>`).join('')}
+          <div style="font-size:1.15rem; font-weight:700; margin-bottom:0.45rem;">${escapeHtml(t('scoreLabel'))}: ${escapeHtml(localDigits(`${data.health_score}/100`))}</div>
+          ${(data.health_issues || []).map(i => `<div style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(localizeDynamicText(i.label))}: ${escapeHtml(localDigits(`${i.count} (${Math.round((i.ratio || 0) * 100)}%)`))}</div>`).join('')}
         `;
 
         const checklist = document.getElementById('checklist-wrap');

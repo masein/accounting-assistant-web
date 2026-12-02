@@ -414,7 +414,7 @@
         const badge = document.getElementById('notify-badge');
         if (badge) {
           badge.style.display = unread ? 'block' : 'none';
-          badge.textContent = unread > 99 ? '99+' : String(unread);
+          badge.textContent = localDigits(unread > 99 ? '99+' : unread);   // «۳» in Persian (#56)
         }
         const list = document.getElementById('notify-list');
         if (!list) return;

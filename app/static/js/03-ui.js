@@ -1243,24 +1243,26 @@
         'Liability Ratio': 'ceoKpiLiabilityRatio',
       };
       if (map[s]) return t(map[s]);
+      // the server's figures in the page's digits: «مطالبات معوق از مشتریان: 5,530,025,000» beside the insights'
+      // «کاهش ۱۰۰٪ درآمد» (feature #56); localDigits leaves English, Spanish and Arabic as they are
       let m = s.match(/^Estimated runway is\s+([0-9.]+)\s+months based on recent burn rate\.$/i);
-      if (m) return tf('alertRunwayMessage', { months: m[1] });
+      if (m) return tf('alertRunwayMessage', { months: localDigits(m[1]) });
       m = s.match(/^Overdue AR is\s+([0-9,]+)\.\s*Follow up collections\.$/i);
-      if (m) return tf('alertOverdueArMessage', { amount: m[1] });
+      if (m) return tf('alertOverdueArMessage', { amount: localDigits(m[1]) });
       m = s.match(/^Overdue AP is\s+([0-9,]+)\.\s*Plan vendor payments\.$/i);
-      if (m) return tf('alertOverdueApMessage', { amount: m[1] });
+      if (m) return tf('alertOverdueApMessage', { amount: localDigits(m[1]) });
       m = s.match(/^Data quality score is\s+([0-9]+\/100)\.\s*Resolve missing references\/entities\/attachments\.$/i);
-      if (m) return tf('alertDataQualityMessage', { score: m[1] });
+      if (m) return tf('alertDataQualityMessage', { score: localDigits(m[1]) });
       m = s.match(/^This month expenses are significantly above recent average\.$/i);
       if (m) return t('alertExpenseSpikeMessage');
       m = s.match(/^([0-9]+)\/([0-9]+)\s+transactions have reference\.$/i);
-      if (m) return tf('checkRefsDetail', { done: m[1], total: m[2] });
+      if (m) return tf('checkRefsDetail', { done: localDigits(m[1]), total: localDigits(m[2]) });
       m = s.match(/^([0-9]+)\/([0-9]+)\s+transactions have entity links\.$/i);
-      if (m) return tf('checkEntitiesDetail', { done: m[1], total: m[2] });
+      if (m) return tf('checkEntitiesDetail', { done: localDigits(m[1]), total: localDigits(m[2]) });
       m = s.match(/^([0-9]+)\/([0-9]+)\s+expense transactions have attachments\.$/i);
-      if (m) return tf('checkAttachmentsDetail', { done: m[1], total: m[2] });
+      if (m) return tf('checkAttachmentsDetail', { done: localDigits(m[1]), total: localDigits(m[2]) });
       m = s.match(/^([0-9]+)\/([0-9]+)\s+lines have descriptions\.$/i);
-      if (m) return tf('checkLineDescriptionsDetail', { done: m[1], total: m[2] });
+      if (m) return tf('checkLineDescriptionsDetail', { done: localDigits(m[1]), total: localDigits(m[2]) });
       return s;
     }
     function localizeReportFieldName(name) {

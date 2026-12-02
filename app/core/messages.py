@@ -471,6 +471,7 @@ EXACT: dict[str, dict[str, str]] = {
     'Paying a bill with a received cheque needs the cheque in the books (Iranian books).': {"fa": 'پرداخت فاکتور خرید با چک دریافتی فقط وقتی ممکن است که چک در دفاتر ثبت شده باشد (روش دفترداری ایرانی).', "es": 'Pagar una factura de compra con un cheque recibido requiere que el cheque esté en los libros (contabilidad iraní).', "ar": 'سداد فاتورة مشتريات بشيك مستلم يتطلب أن يكون الشيك مقيّداً في الدفاتر (الدفاتر الإيرانية).'},
     # a bank statement row's problem (app/api/brain.py, "Row {n}: …")
     'not in this statement.': {"fa": 'در این صورت‌حساب نیست.', "es": 'no está en este extracto.', "ar": 'ليس في هذا الكشف.'},
+    'already posted to the books — not posted again.': {"fa": 'پیش‌تر در دفاتر ثبت شده است؛ دوباره ثبت نشد.', "es": 'ya está contabilizado; no se contabiliza de nuevo.', "ar": 'رُحِّل إلى الدفاتر من قبل؛ لم يُرحَّل مرة أخرى.'},
     'already imported previously — not posted again.': {"fa": 'پیش‌تر وارد شده است؛ دوباره ثبت نشد.', "es": 'ya se importó antes; no se contabiliza de nuevo.', "ar": 'استُورد من قبل؛ لم يُرحَّل مرة أخرى.'},
     "that's this statement's own bank account — choose what the money was for.": {"fa": 'این حساب همان حساب بانکیِ خود این صورت‌حساب است؛ مشخص کنید این مبلغ بابت چه بوده است.', "es": 'esa es la propia cuenta bancaria del extracto; elige a qué corresponde el dinero.', "ar": 'هذا هو الحساب المصرفي للكشف نفسه؛ اختر الغرض من المبلغ.'},
     # a credit note's credit: paying it back, using it (app/api/invoices.py)

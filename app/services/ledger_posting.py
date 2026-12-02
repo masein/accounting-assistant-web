@@ -162,6 +162,10 @@ def create_transaction_from_payload(db: Session, payload: TransactionCreate) -> 
     # so a UK company's entries came out in rials)
     currency = default_currency(db, getattr(payload, "currency", None))
     assert_amount_places(currency, (v for line in lines_data for v in (line.debit, line.credit)))
+    # Every account is checked before the voucher is saved: a caller that
+    # reports a bad row and carries on (a statement batch) was left with a
+    # voucher with no lines in the books (#88).
+    accounts = [get_account_by_code(db, line.account_code) for line in lines_data]
     transaction = Transaction(
         date=payload.date,
         reference=payload.reference,
@@ -172,8 +176,7 @@ def create_transaction_from_payload(db: Session, payload: TransactionCreate) -> 
     )
     db.add(transaction)
     db.flush()
-    for line in lines_data:
-        acc = get_account_by_code(db, line.account_code)
+    for line, acc in zip(lines_data, accounts):
         db.add(
             TransactionLine(
                 transaction_id=transaction.id,

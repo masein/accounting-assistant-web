@@ -870,7 +870,16 @@ def update_invoice(invoice_id: UUID, payload: InvoiceUpdate, db: Session = Depen
         row.currency = payload.currency.strip().upper() or "IRR"
     if payload.amount is not None:
         assert_amount_places(row.currency or default_currency(db, None), [payload.amount])
-        row.amount = payload.amount
+        if row.items and payload.items is None:
+            # An itemised invoice's amount is its lines' grand total (the
+            # entry, VAT return and PDF follow it); a different one sent
+            # alone made it bill £500 for a £120 line (#92). The edit dialog
+            # re-sends the total unchanged, which is fine.
+            if plain(payload.amount) not in (_tax_breakdown(row)[2], plain(row.amount or 0)):
+                raise HTTPException(status_code=422, detail="This invoice has line items, so its amount is their "
+                                                            "total. Change the line items instead.")
+        else:
+            row.amount = payload.amount
     if payload.description is not None:
         row.description = payload.description.strip() or None
     if payload.entity_id is not None:

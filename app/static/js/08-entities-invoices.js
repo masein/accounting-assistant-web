@@ -930,14 +930,15 @@
     }
 
     async function invEffectiveRate(code, on) {
-      if (!code || !on) return 0;
+      // null when the code has no rate on that date (or the lookup failed): a 0% code is a rate
+      if (!code || !on) return null;
       const key = code + '|' + on;
       if (_invRateCache[key] != null) return _invRateCache[key];
       try {
         const res = await fetch(API + '/reports/tax-rates/effective?code=' + encodeURIComponent(code) + '&on=' + encodeURIComponent(on));
-        if (res.ok) { const d = await res.json(); _invRateCache[key] = (d.rate != null ? Number(d.rate) : 0); return _invRateCache[key]; }
+        if (res.ok) { const d = await res.json(); _invRateCache[key] = (d.rate != null ? Number(d.rate) : null); return _invRateCache[key]; }
       } catch (_) {}
-      return 0;
+      return null;
     }
 
     function invRecompute() {
@@ -1075,7 +1076,7 @@
       if (e.target.classList.contains('il-code')) {
         const row = e.target.closest('tr');
         const rate = await invEffectiveRate(e.target.value, document.getElementById('inv-issue').value);
-        if (rate) row.querySelector('.il-rate').value = rate;
+        if (rate != null) row.querySelector('.il-rate').value = rate;
         invRecompute();
       }
     });

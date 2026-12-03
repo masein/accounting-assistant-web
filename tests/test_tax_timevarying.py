@@ -316,3 +316,42 @@ def test_country_tax_messages_translated():
     assert "المملكة المتحدة" in localize_detail(
         "VAT rate 15% isn't valid in the UK on the invoice date. Valid rates (%): 20, 5, 0.", "ar")
     assert "إيران" in localize_detail("Reverse charge doesn't apply in Iran.", "ar")
+
+
+# ─── 6. The tax code decides the rate, not a stale tax_rate (#93) ──────
+
+@pytest.mark.parametrize("code,stale,vat", [("UK_VAT_ZERO", 20, 0), ("UK_VAT_REDUCED", 20, 5),
+                                            ("UK_VAT_STANDARD", 5, 20)])
+def test_uk_tax_code_wins_over_a_stale_rate(uk, code, stale, vat):
+    """The form switched UK_VAT_STANDARD → UK_VAT_ZERO but sent the old 20%:
+    VAT £20.00 was charged on a zero-rated line and reached box 1."""
+    inv = _invoice(uk, issue_date=date(2026, 11, 20),
+                   items=[_item(price=100, tax_code=code, tax_rate=stale)])
+    assert inv.amount == 100 + vat
+    assert float(inv.items[0].tax_rate) == float(vat)
+    assert inv.items[0].tax_code == code
+
+
+def test_ir_update_to_zero_code_drops_the_old_rate(ir):
+    from app.api.invoices import update_invoice
+    from app.schemas.invoice import InvoiceUpdate
+    inv = _ir_invoice(ir, [_item(price=1_000_000, tax_code="IR_VAT_STANDARD", tax_rate=10)], status="draft")
+    assert inv.amount == 1_100_000
+    out = update_invoice(inv.id, InvoiceUpdate(
+        items=[_item(price=1_000_000, tax_code="IR_VAT_ZERO", tax_rate=10)]), ir)
+    assert out.amount == 1_000_000
+    assert float(out.items[0].tax_rate) == 0.0
+
+
+def test_unknown_tax_code_keeps_the_given_rate(uk):
+    inv = _invoice(uk, issue_date=date(2026, 11, 20), items=[_item(price=100, tax_code="OWN_CODE", tax_rate=20)])
+    assert inv.amount == 120
+
+
+def test_invoice_form_sets_a_zero_rate_from_the_code():
+    """The line's rate box took the code's rate only ``if (rate)``, so a 0% code
+    never replaced the 20% left by the previous one (#93)."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "app/static/js/08-entities-invoices.js").read_text(encoding="utf-8")
+    assert "if (rate != null) row.querySelector('.il-rate').value = rate;" in js
+    assert "if (rate) row.querySelector('.il-rate').value = rate;" not in js

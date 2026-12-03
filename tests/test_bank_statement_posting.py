@@ -285,6 +285,29 @@ def test_failed_row_stays_unposted_and_unapproved(ir):
     assert row.user_approved is not True
 
 
+def test_approving_the_same_rows_again_does_not_post_them_twice(ir):
+    """Bug #88: a second approve (double click, back button) posted the
+    deposit again and still said created:1."""
+    stmt = _statement(ir, [dict(tx_date=TODAY, description="deposit", credit=1_200_000)])
+    first = _create_all(ir, stmt, account_code="4110")
+    second = _create_all(ir, stmt, account_code="4110")
+    assert first.created == 1, first.errors
+    assert second.created == 0
+    assert second.errors == ["Row 1: already posted to the books — not posted again."]
+    assert len(ir.execute(select(Transaction)).scalars().all()) == 1
+
+
+def test_row_with_unknown_account_leaves_no_empty_voucher(ir):
+    """Bug #88: the voucher header was saved before the account was looked
+    up, so a bad account left a line-less voucher in the books."""
+    stmt = _statement(ir, [dict(tx_date=TODAY, description="withdrawal", debit=500_000)])
+    resp = _create_all(ir, stmt, account_code="9999")
+    assert resp.created == 0 and len(resp.errors) == 1
+    assert ir.execute(select(Transaction)).scalars().all() == []
+    row = ir.execute(select(BankStatementRow)).scalars().one()
+    assert row.created_transaction_id is None
+
+
 # ---------------------------------------------------------------------------
 # End-to-end: personal statement import → suggestion → post
 # ---------------------------------------------------------------------------

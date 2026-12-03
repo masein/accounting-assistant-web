@@ -362,7 +362,9 @@ def batch_approve_rows(
     errors: list[str] = []
 
     for approval in payload.approvals:
-        row = db.get(BankStatementRow, approval.row_id)
+        # locked: a second approve of the same rows (double click) waits here
+        # and then sees what the first one posted (#88)
+        row = db.get(BankStatementRow, approval.row_id, with_for_update=True)
         if not row or row.statement_id != s.id:
             errors.append(_row_error(approval.row_id, "not in this statement."))
             continue
@@ -383,6 +385,11 @@ def batch_approve_rows(
             skipped += 1
 
         elif approval.action == "create":
+            # Already posted from this statement (an approve sent twice): post
+            # it once only. Undoing that entry hands the row back (#88).
+            if row.created_transaction_id is not None:
+                errors.append(_row_error(row.row_index, "already posted to the books — not posted again."))
+                continue
             # Refuse to post a row already recognised as previously imported.
             # The UI doesn't offer Create on these, but double-posting money is
             # bad enough to guard at the API too; a genuine one-off can still be

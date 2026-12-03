@@ -219,6 +219,10 @@ EXACT: dict[str, dict[str, str]] = {
                                                     "es": "El tipo de factura debe ser venta o compra.",
                                                     "ar": "يجب أن يكون نوع الفاتورة مبيعات أو مشتريات."},
     "Invoice number is empty.": {"fa": "شماره فاکتور خالی است.", "es": "Falta el número de factura.", "ar": "رقم الفاتورة فارغ."},
+    "This invoice has line items, so its amount is their total. Change the line items instead.": {
+        "fa": "این فاکتور اقلام دارد، پس مبلغ آن جمع اقلام است. به‌جای آن اقلام را تغییر دهید.",
+        "es": "Esta factura tiene líneas, así que su importe es el total de las líneas. Cambie las líneas.",
+        "ar": "هذه الفاتورة لها بنود، لذا مبلغها هو مجموع البنود. عدّل البنود بدلاً من ذلك."},
     "Payment amount must be greater than zero.": {"fa": "مبلغ پرداخت باید بیشتر از صفر باشد.",
                                                   "es": "El importe del pago debe ser mayor que cero.",
                                                   "ar": "يجب أن يكون مبلغ الدفع أكبر من صفر."},

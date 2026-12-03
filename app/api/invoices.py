@@ -387,8 +387,9 @@ def _build_invoice_items(
     Σ line_total + Σ per-line tax (only ``standard``-treatment lines charge tax),
     so the invoice's ``amount`` stays equal to the tax-inclusive grand total.
 
-    Tax rate resolution (§7.6): if a line gives no explicit ``tax_rate`` but has
-    a ``tax_code``, derive the rate in effect on ``on_date`` (the invoice date).
+    Tax rate resolution (§7.6): a line with a ``tax_code`` takes the rate in
+    effect for it on ``on_date`` (the invoice date), whatever ``tax_rate`` it
+    sent (#93); ``tax_rate`` counts only when the code has no rate then.
     Treatment (§7.3): zero_rated / exempt / reverse_charge charge no output tax;
     the resolved rate is still stored (for reverse-charge notional reporting).
 
@@ -429,8 +430,9 @@ def _build_invoice_items(
             treatment = "standard"
         tax_code = (getattr(raw, "tax_code", None) or None)
         tax_rate = float(getattr(raw, "tax_rate", 0) or 0)
-        # Derive the rate from the code as of the invoice date when not given.
-        if tax_rate <= 0 and tax_code and db is not None and on_date is not None:
+        # The code decides the rate as of the invoice date; a rate sent with it is
+        # only used when the code has none then (#93: UK_VAT_ZERO sent with 20 billed 20%).
+        if tax_code and db is not None and on_date is not None:
             derived = tax_rate_for(db, tax_code, on_date)
             if derived is not None:
                 tax_rate = float(derived)
@@ -870,7 +872,16 @@ def update_invoice(invoice_id: UUID, payload: InvoiceUpdate, db: Session = Depen
         row.currency = payload.currency.strip().upper() or "IRR"
     if payload.amount is not None:
         assert_amount_places(row.currency or default_currency(db, None), [payload.amount])
-        row.amount = payload.amount
+        if row.items and payload.items is None:
+            # An itemised invoice's amount is its lines' grand total (the
+            # entry, VAT return and PDF follow it); a different one sent
+            # alone made it bill £500 for a £120 line (#92). The edit dialog
+            # re-sends the total unchanged, which is fine.
+            if plain(payload.amount) not in (_tax_breakdown(row)[2], plain(row.amount or 0)):
+                raise HTTPException(status_code=422, detail="This invoice has line items, so its amount is their "
+                                                            "total. Change the line items instead.")
+        else:
+            row.amount = payload.amount
     if payload.description is not None:
         row.description = payload.description.strip() or None
     if payload.entity_id is not None:

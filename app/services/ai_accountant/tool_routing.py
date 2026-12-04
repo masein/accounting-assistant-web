@@ -78,7 +78,10 @@ KEYWORDS: dict[str, re.Pattern] = {
         r"\b(spen[dt]|spending|categor\w*|week|month|year|today|yesterday|report|profit|loss|balance sheet|"
         r"trial balance|tax|vat|forecast|income|earn\w*|revenue|insight\w*|what changed|how are things|going|"
         r"look at|anything|gast\w*|ingres\w*|informe|"
-        r"impuesto|أنفق|إنفاق|مصاريف|دخل|تقرير|ضريبة|ربح)\b", _I),
+        r"impuesto\w*|iva|أنفق|إنفاق|مصاريف|دخل|تقرير|ضريبة|ربح)\b"
+        # «الضريبة», «ضريبه»: the article is joined to the word and the ending varies, so stems, no \b (#63).
+        # ظ typed for ض («ظريبه», «المظافه»); VAT as «القيمة المضافة» / «القيمه المضافه» without ضريبة.
+        r"|ضريب|ضرائب|ظريب|ظرائب|المضاف|المظاف", _I),
     "planning": re.compile(
         r"بودجه|هدف|پس[‌ ]?انداز|بخرم|بخرمش|می[‌ ]?تونم|میتونم|قسطی|مرور|یادآوری|"
         r"\b(budget\w*|goal\w*|sav(e|ing)\w*|afford|review\w*|remind\w*|presupuesto|meta|ahorr\w*|ميزانية|هدف|ادخار|مراجعة)\b", _I),
@@ -94,7 +97,9 @@ KEYWORDS: dict[str, re.Pattern] = {
         r"\b(cheque\w*|check|installment\w*|instalment\w*|due|bounce\w*|cuota\w*|cheque|شيك|قسط)\b", _I),
     "invoices": re.compile(
         r"فاکتور|صورت[‌ ]?حساب فروش|بدهکار|بستانکار|طلب|مطالبات|"
-        r"\b(invoice\w*|bill\w*|receivable\w*|payable\w*|owe\w*|unpaid|outstanding|factura\w*|فاتورة)\b", _I),
+        r"فاتور|فواتير|مبيعات|مشتريات|"   # Arabic plurals and «الفواتير», «مبيعاتي»: no \b around them (#63)
+        r"\b(invoice\w*|bill\w*|receivable\w*|payable\w*|owe\w*|unpaid|outstanding|factur\w*|ventas?|vend\w*|compras|"
+        r"فاتورة)\b", _I),
     "time": re.compile(
         r"ساعت|پروژه|کارکرد|\b(timesheet\w*|hours?|project\w*|billable|horas|proyecto|ساعات|مشروع)\b", _I),
     "equity": re.compile(

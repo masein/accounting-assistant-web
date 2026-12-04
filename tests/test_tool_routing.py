@@ -86,3 +86,52 @@ def test_routing_can_be_switched_off(db, monkeypatch):
     asyncio.run(run_chat_turn(db, user_id="u1", user_message="hmm", client=cap, mode="personal"))
     assert set(cap.calls[0]["tools"]) == {t["name"] for t in build_personal_registry().to_anthropic()}
     assert SYSTEM_PROMPT in cap.calls[0]["system"]
+
+
+# Bug #63: Spanish and Arabic invoice / VAT questions got only the core tools, so the model never saw
+# ``list_invoices`` or ``get_tax_summary`` and refused them as off-topic; the same question in English was answered.
+_INVOICE_QUESTIONS = [
+    "¿Cuántas facturas de venta emití en septiembre de 2026?",
+    "Dime el total de mis facturas de venta de septiembre 2026",
+    "ما إجمالي فواتير المبيعات؟",
+    "ما هو إجمالي فواتير المبيعات؟",
+    "اعرض لي فواتير المبيعات",
+    "كم عدد فواتير المبيعات وإجماليها في نوفمبر 2026؟",
+    "ما إجمالي مبيعاتي الشهر الماضي؟",
+    "كم لدي من فواتير المشتريات غير المدفوعة؟",
+    "اعرض الفاتورة رقم 1042",
+    # real reports from the issue, and Spanish sales asked with a verb
+    "كم عدد الفواتير الصادرة لدي؟",
+    "ما إجمالي مبيعاتي في آبان؟",
+    "¿Cuánto vendí en octubre?",
+    "¿Cuál fue mi facturación de octubre?",
+    "¿Cuánto facturé en octubre?",
+]
+_VAT_QUESTIONS = [
+    "¿Cuánto IVA debo pagar este trimestre?",
+    "كم ضريبة القيمة المضافة المستحقة هذا الربع؟",
+    "كم الضريبة المستحقة علي؟",
+    "¿Cuántos impuestos debo?",
+    "كم القيمة المضافة هذا الشهر؟",
+    "كم القيمه المضافه هذا الشهر؟",
+    # real report: ظ typed for ض, ه for ة
+    "كم ظريبه القيمه المظافه لشهر اذر؟؟ و كم فاتوره",
+    "كم ضريبه المبيعات؟",
+]
+
+
+def test_63_spanish_and_arabic_invoice_questions_get_the_invoice_tools():
+    for q in _INVOICE_QUESTIONS:
+        assert "invoices" in r.route(q), q
+
+
+def test_63_spanish_and_arabic_vat_questions_get_the_tax_tools():
+    for q in _VAT_QUESTIONS:
+        assert "spending" in r.route(q), q
+
+
+def test_63_an_arabic_sales_invoice_question_is_offered_list_invoices(db):
+    from app.services.ai_accountant.orchestrator import run_chat_turn
+    cap = _Capture(_assistant_text("ok"))
+    asyncio.run(run_chat_turn(db, user_id="u1", user_message="ما إجمالي فواتير المبيعات؟", client=cap, lang="ar"))
+    assert "list_invoices" in cap.calls[0]["tools"]

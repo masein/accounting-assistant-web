@@ -225,10 +225,12 @@ def create_mileage(payload: MileageCreate, db: Session = Depends(get_db)) -> dic
 
 
 def _expense_own_scope():
-    """Self-service (Employee) callers see only their own claims."""
+    """Self-service (Employee) callers see only their own claims. Books people
+    and approvers see every claim — an approver must be able to open what they
+    approve (a Manager has approvals:write but not books:read)."""
     from app.core.permissions import Perm, own_scope
     from app.core.request_context import get_current_actor
-    return own_scope(get_current_actor(), Perm.BOOKS_READ)
+    return own_scope(get_current_actor(), frozenset({Perm.BOOKS_READ, Perm.APPROVALS_WRITE}))
 
 
 @router.get("/pickers")

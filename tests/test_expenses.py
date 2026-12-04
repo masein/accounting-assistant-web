@@ -223,3 +223,48 @@ def test_mileage_accounts_resolve_both_locales(uk, ir):
         for key in ("mileage_expense", "expenses_payable"):
             code = resolve_account_code(db, key)
             assert db.execute(select(Account).where(Account.code == code)).scalar_one_or_none()
+
+
+# ─── Issue #95: the approver can see what they approve ─────────────────
+
+def test_manager_sees_pending_claims_it_can_approve(uk):
+    """A manager (approver, no books:read) sees the pending queue and can open
+    a claim before approving — not an empty list and a 404 (it was scoped as a
+    self-service employee with no linked entity)."""
+    from app.api.expenses import expense_pickers, get_expense, list_expenses
+    write_settings(ExpenseSettingsPayload(mileage_rate=1, approval_threshold=100), uk)
+    emp = _employee(uk)
+    res = create_mileage(MileageCreate(
+        entity_id=emp.id, claim_date=date(2025, 6, 10), distance=250, rate=1,
+    ), uk)
+    assert res["status"] == "pending_approval"
+    with _signed_in("manager@co"):
+        queue = list_expenses("pending_approval", uk)
+        one = get_expense(UUID(res["id"]), uk)
+        pickers = expense_pickers(uk)
+    assert [c["id"] for c in queue] == [res["id"]]
+    assert one["id"] == res["id"] and one["amount"] == 250
+    assert pickers["restricted"] is False
+    assert pickers["can_claim"] is False  # an approver still doesn't file claims
+
+
+def test_employee_still_sees_only_own_claims(uk):
+    """The fix for #95 mustn't widen an Employee's self-service scope."""
+    from fastapi import HTTPException
+    from app.api.expenses import get_expense, list_expenses
+    from app.core.auth import SessionUser
+    from app.core.request_context import clear_current_user, set_current_user
+    write_settings(ExpenseSettingsPayload(mileage_rate=1, approval_threshold=100), uk)
+    mine, other = _employee(uk, "Alice"), _employee(uk, "Bob")
+    theirs = create_mileage(MileageCreate(
+        entity_id=other.id, claim_date=date(2025, 6, 10), distance=250, rate=1,
+    ), uk)
+    set_current_user(SessionUser(user_id="u-emp", username="alice", role="employee",
+                                 is_admin=False, entity_id=str(mine.id)))
+    try:
+        assert list_expenses(None, uk) == []
+        with pytest.raises(HTTPException) as ei:
+            get_expense(UUID(theirs["id"]), uk)
+        assert ei.value.status_code == 404
+    finally:
+        clear_current_user()

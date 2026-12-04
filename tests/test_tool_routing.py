@@ -100,11 +100,23 @@ _INVOICE_QUESTIONS = [
     "ما إجمالي مبيعاتي الشهر الماضي؟",
     "كم لدي من فواتير المشتريات غير المدفوعة؟",
     "اعرض الفاتورة رقم 1042",
+    # real reports from the issue, and Spanish sales asked with a verb
+    "كم عدد الفواتير الصادرة لدي؟",
+    "ما إجمالي مبيعاتي في آبان؟",
+    "¿Cuánto vendí en octubre?",
+    "¿Cuál fue mi facturación de octubre?",
+    "¿Cuánto facturé en octubre?",
 ]
 _VAT_QUESTIONS = [
     "¿Cuánto IVA debo pagar este trimestre?",
     "كم ضريبة القيمة المضافة المستحقة هذا الربع؟",
     "كم الضريبة المستحقة علي؟",
+    "¿Cuántos impuestos debo?",
+    "كم القيمة المضافة هذا الشهر؟",
+    "كم القيمه المضافه هذا الشهر؟",
+    # real report: ظ typed for ض, ه for ة
+    "كم ظريبه القيمه المظافه لشهر اذر؟؟ و كم فاتوره",
+    "كم ضريبه المبيعات؟",
 ]
 
 

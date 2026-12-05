@@ -99,12 +99,43 @@ def test_a_rial_invoice_rounds_as_it_always_has(client, db):
         party = _entity(api, "client", "آریا")
         inv = _invoice(api, "sales", party, [{"product_name": "کالا", "quantity": 0.5, "unit_price": 5, "tax_rate": 10}],
                        number="F-1")
-        assert inv["items"][0]["line_total"] == 2 and isinstance(inv["amount"], int)       # round(2.5) → 2, as before
+        assert inv["items"][0]["line_total"] == 3 and isinstance(inv["amount"], int)       # 2.5 → 3, half-up (#24)
         r = api.post(f"/invoices/{inv['id']}/payments", json={"amount": "1.5", "date": "2026-05-20"})
         assert r.status_code == 400 and r.json()["detail"] == "The amount can't have decimals in IRR."
     finally:
         client.cookies.clear()
         _purge_company(db, cid)
+
+
+def test_a_rial_line_total_rounds_half_up_like_its_vat(client, db):
+    """Issue #24: a rial line's total went half to even (1 × 2.5 → 2, 1 × 100.5
+    → 100) while its VAT went half-up; both go half-up now (owner, Option A)."""
+    from tests.test_admin_audit import _purge_company
+    from app.core.money import round_amount
+    assert [round_amount(Decimal(v), "IRR") for v in ("2.5", "100.5", "37036.5", "0.5", "3.5", "2.4")] == \
+        [3, 101, 37037, 1, 4, 2]
+    assert round_amount(2.5, "IRR") == 3 and isinstance(round_amount(2.5, "IRR"), int)
+    api, cid = _company(client, db, "ir", "IRR")
+    try:
+        party = _entity(api, "client", "آریا")
+        for i, (qty, price, net, total) in enumerate([(1, 2.5, 3, 3), (1, 100.5, 101, 111), (3, 12345.5, 37037, 40741),
+                                                      (1, 0.5, 1, 1)]):
+            inv = _invoice(api, "sales", party, [{"product_name": "کالا", "quantity": qty, "unit_price": price,
+                                                  "tax_rate": 10}], number=f"F-H{i}")
+            assert inv["items"][0]["line_total"] == net, (qty, price, inv["items"][0]["line_total"])
+            assert inv["grand_total"] == inv["amount"] == total, (qty, price, inv["grand_total"])
+    finally:
+        client.cookies.clear()
+        _purge_company(db, cid)
+
+
+def test_a_line_without_a_currency_rounds_half_up():
+    from uuid import uuid4
+    from app.api.invoices import _build_invoice_items
+    from app.schemas.invoice import InvoiceItemCreate
+    item = InvoiceItemCreate(product_name="x", quantity=1, unit_price="2.5", tax_rate=0)
+    rows, total = _build_invoice_items([item], uuid4())
+    assert rows[0].line_total == 3 and total == 3
 
 
 def test_the_pdf_says_the_pence_in_figures_and_words():

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import io
 import uuid
@@ -420,9 +420,10 @@ def _build_invoice_items(
                 assert_amount_places(cur, [raw.line_total])
             line_total = max(0, plain(raw.line_total))
         elif cur is None:
-            line_total = max(0, int(round(qty * float(unit_price))))
+            exact = to_decimal(repr(qty)) * to_decimal(unit_price)   # whole units, half-up (#24)
+            line_total = max(0, int(exact.quantize(Decimal(1), rounding=ROUND_HALF_UP)))
         else:
-            # to the currency's places: 3 × £19.99 is £59.97 (whole rials as before, docs/PLAN_PENCE.md)
+            # to the currency's places, half-up: 3 × £19.99 is £59.97, 1 × 2.5 rials is 3 (#24)
             line_total = max(0, round_amount(to_decimal(repr(qty)) * to_decimal(unit_price), cur))
 
         treatment = (getattr(raw, "tax_treatment", "standard") or "standard").strip().lower()

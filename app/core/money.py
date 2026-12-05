@@ -116,13 +116,9 @@ def issued_half_even(amount: Any, lines: Any, currency: str | None) -> bool:
 
 def round_amount(value: Any, currency: str | None) -> int | Decimal:
     """A figure the app makes — a line's total (quantity × price), a cost — to
-    ``currency``'s places: half-up to the penny for pounds. A currency without
-    places keeps Python's ``round()`` (half to even) exactly as rial figures
-    always were, so a rial line total comes out as before (scenario Q1). Not
-    for VAT: a rial line's VAT and a share of it go half-up (``tax_on``,
-    ``quantize``; issue #2)."""
-    if exponent(currency) == 0:
-        return int(round(float(to_decimal(value))))
+    ``currency``'s places, half-up: £0.875 is £0.88, 1 × 2.5 rials is 3. Rials
+    went half to even here (``round()``: 2.5 → 2) while their VAT went half-up;
+    both are half-up now (issue #24, owner's decision 2026-12)."""
     return quantize(value, currency)
 
 

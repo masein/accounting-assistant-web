@@ -34,7 +34,7 @@
 5. **JSON:** whole amounts are integers and others are numbers with their places (`7.5`). Every client already reads integers.
    - That holds for every response, including routes that return a plain dict: pydantic writes a `Decimal` it finds in a dict as a string («"1250.75"»), so `money.install_json_numbers()` sends every amount through `for_json` first.
 6. **Splits put the odd penny in one place.** An installment plan front-loads it (£100 in 3 is £33.34, £33.33, £33.33). A dividend gives it to the last holder in the allocation. Depreciation schedules and accrual periods add up to the exact total.
-7. **Rials round as they always did.** Payroll and mileage were half-up, so they stay half-up; invoice lines kept Python's `round()`. The Iranian year-end (eidi, sanavat) is rials only and is unchanged.
+7. **Rials round half-up too.** Payroll, mileage and VAT were already half-up. Invoice lines kept Python's `round()` (half to even: 1 × 2.5 rials made 2) until issue #24; the owner decided (2026-12) that they go half-up as well (2.5 → 3), so a line and its VAT follow one rule. Lines already stored keep their amounts. The Iranian year-end (eidi, sanavat) is rials only and is unchanged.
 
 ## Phases (one PR each)
 

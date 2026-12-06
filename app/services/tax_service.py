@@ -97,6 +97,26 @@ def default_period_start(db: Session, today: date) -> date:
     return date(today.year, ((today.month - 1) // 3) * 3 + 1, 1)
 
 
+def summary_currency(db: Session, currency: str | None = None) -> str:
+    """The currency a tax summary is in: the one asked for, else the company's
+    base currency (the tenant company's, else the reporting-currency setting)
+    — the only one the VAT return counts (app/services/uk_mtd/vat.py). With
+    neither set, the reporting locale's own: pounds for a UK book, as its VAT
+    return assumes. Invoices in any other currency are left out, never added
+    to these figures unconverted (issue #54)."""
+    if currency and currency.strip():
+        return currency.strip().upper()
+    from app.models.app_setting import AppSetting
+    from app.services.fx_service import REPORTING_CURRENCY_KEY, _current_company_row, get_reporting_currency
+    from app.services.locale_service import get_reporting_locale
+    company = _current_company_row(db)
+    setting = db.execute(
+        select(AppSetting.value).where(AppSetting.key == REPORTING_CURRENCY_KEY)).scalar_one_or_none()
+    if (company is not None and (company.base_currency or "").strip()) or (setting or "").strip():
+        return get_reporting_currency(db).strip().upper()
+    return "GBP" if get_reporting_locale(db) == "uk" else get_reporting_currency(db).strip().upper()
+
+
 def compute_tax_summary(
     db: Session,
     from_date: date,
@@ -119,8 +139,8 @@ def compute_tax_summary(
         )
         .options(selectinload(Invoice.items))
     )
-    if currency:
-        q = q.where(Invoice.currency == currency.strip().upper())
+    currency = summary_currency(db, currency)
+    q = q.where(Invoice.currency == currency)
     invoices = db.execute(q).scalars().all()
 
     output_tax = 0
@@ -182,8 +202,7 @@ def compute_tax_summary(
     from app.services.tax_ir import _share
     cq = select(CreditNote).where(CreditNote.date >= from_date, CreditNote.date <= to_date,
                                   CreditNote.note_type == "reduction")
-    if currency:
-        cq = cq.where(CreditNote.currency == currency.strip().upper())
+    cq = cq.where(CreditNote.currency == currency)
     notes = db.execute(cq).scalars().all()
     posted = posted_vats(db, notes)
     for cn in notes:
@@ -244,7 +263,7 @@ def compute_tax_summary(
     return {
         "from_date": from_date.isoformat(),
         "to_date": to_date.isoformat(),
-        "currency": (currency or "").upper() or None,
+        "currency": currency,
         "output_tax": output_tax,
         "input_tax": input_tax,
         "net_tax": output_tax - input_tax,

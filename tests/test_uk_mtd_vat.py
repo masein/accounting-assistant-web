@@ -293,3 +293,29 @@ def test_tax_summary_by_rate_base_net_of_credit_notes(db, uk):
     b, s = _ret(db, uk)["boxes"], _summary(db, uk)
     assert s["by_rate"]["20"] == {"output": 10, "input": 0, "base": 50}
     assert s["by_rate"]["20"]["base"] == s["by_treatment"]["standard"]["base"] == b["6"]
+
+
+def test_tax_summary_without_currency_keeps_to_the_base_currency(db, uk):
+    """Bug #54: with no currency asked for, /reports/tax-summary added the VAT
+    of a rial (OMR) invoice — and took back its credit note's — to the pound
+    figures, unconverted; box 1 counts only base-currency invoices."""
+    from app.services.tax_service import compute_tax_summary
+    _inv(db, uk, "sales", [(100, 20, "standard")])
+    omr = _inv(db, uk, "sales", [(1000, 20, "standard")], currency="OMR")
+    with use_company(uk["company"].id):
+        db.add(CreditNote(invoice_id=omr.id, kind="sales", date=date(2026, 6, 1), amount=600, currency="OMR",
+                          note_type="reduction"))
+        db.commit()
+        s = compute_tax_summary(db, date(2026, 4, 1), date(2026, 6, 30))
+    b = _ret(db, uk)["boxes"]
+    assert s["currency"] == "GBP"
+    assert s["output_tax"] == b["1"] == 20
+    assert s["sales_invoice_count"] == 1
+    assert s["by_rate"]["20"] == {"output": 20, "input": 0, "base": 100}
+    # the endpoint, asked without a currency, gives the same
+    r = uk["login"]().get("/reports/tax-summary?from=2026-04-01&to=2026-06-30")
+    assert r.status_code == 200, r.text
+    assert r.json()["output_tax"] == 20 and r.json()["currency"] == "GBP"
+    # asked for rials, it gives the rial figures: 200 VAT less 100 inside the 600 note
+    with use_company(uk["company"].id):
+        assert compute_tax_summary(db, date(2026, 4, 1), date(2026, 6, 30), currency="OMR")["output_tax"] == 100

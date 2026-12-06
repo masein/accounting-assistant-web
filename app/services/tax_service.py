@@ -97,24 +97,26 @@ def default_period_start(db: Session, today: date) -> date:
     return date(today.year, ((today.month - 1) // 3) * 3 + 1, 1)
 
 
+# The currency a book with no base currency set keeps its accounts in, by its
+# reporting locale. Omani and Emirati books have no locale of their own: their
+# country is their base currency (app/services/locale_service.py).
+_LOCALE_CURRENCIES = {"uk": "GBP", "ir": "IRR"}
+
+
 def summary_currency(db: Session, currency: str | None = None) -> str:
-    """The currency a tax summary is in: the one asked for, else the company's
-    base currency (the tenant company's, else the reporting-currency setting)
-    — the only one the VAT return counts (app/services/uk_mtd/vat.py). With
-    neither set, the reporting locale's own: pounds for a UK book, as its VAT
-    return assumes. Invoices in any other currency are left out, never added
-    to these figures unconverted (issue #54)."""
+    """The currency a tax summary is in: the one asked for, else the book's
+    base currency — the only one the VAT returns count (app/services/uk_mtd/
+    vat.py, tax_ir.py) — else its reporting locale's (pounds for a UK book, as
+    its VAT return assumes). Invoices in any other currency are left out and
+    listed, never added to these figures unconverted (issue #54)."""
     if currency and currency.strip():
         return currency.strip().upper()
-    from app.models.app_setting import AppSetting
-    from app.services.fx_service import REPORTING_CURRENCY_KEY, _current_company_row, get_reporting_currency
+    from app.services.fx_service import DEFAULT_REPORTING_CURRENCY, configured_base_currency
     from app.services.locale_service import get_reporting_locale
-    company = _current_company_row(db)
-    setting = db.execute(
-        select(AppSetting.value).where(AppSetting.key == REPORTING_CURRENCY_KEY)).scalar_one_or_none()
-    if (company is not None and (company.base_currency or "").strip()) or (setting or "").strip():
-        return get_reporting_currency(db).strip().upper()
-    return "GBP" if get_reporting_locale(db) == "uk" else get_reporting_currency(db).strip().upper()
+    base = configured_base_currency(db)
+    if base:
+        return base.upper()
+    return _LOCALE_CURRENCIES.get(get_reporting_locale(db), DEFAULT_REPORTING_CURRENCY)
 
 
 def compute_tax_summary(
@@ -140,8 +142,15 @@ def compute_tax_summary(
         .options(selectinload(Invoice.items))
     )
     currency = summary_currency(db, currency)
-    q = q.where(Invoice.currency == currency)
-    invoices = db.execute(q).scalars().all()
+    invoices = []
+    # invoices in another currency: left out of the figures, listed as the VAT returns list them
+    other_currency: list[dict[str, Any]] = []
+    for inv in db.execute(q).scalars().all():
+        if (inv.currency or currency).upper() == currency:
+            invoices.append(inv)
+        elif inv.kind in ("sales", "purchase"):
+            other_currency.append({"number": inv.number, "kind": inv.kind, "currency": inv.currency,
+                                   "amount": plain(inv.amount or 0), "tax": _invoice_tax(inv)[0]})
 
     output_tax = 0
     input_tax = 0
@@ -274,6 +283,7 @@ def compute_tax_summary(
         "by_rate": by_rate,
         "reverse_charge_notional": reverse_charge_notional,
         "jurisdictions": sorted(jurisdictions),
+        "other_currency": other_currency,
         "assumptions": assumptions,
         "caveat": TAX_CAVEAT,
     }

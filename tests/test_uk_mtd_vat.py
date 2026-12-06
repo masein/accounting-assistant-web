@@ -312,6 +312,9 @@ def test_tax_summary_without_currency_keeps_to_the_base_currency(db, uk):
     assert s["output_tax"] == b["1"] == 20
     assert s["sales_invoice_count"] == 1
     assert s["by_rate"]["20"] == {"output": 20, "input": 0, "base": 100}
+    # the rial invoice is listed as left out, as the return lists it
+    assert [(o["number"], o["currency"], o["tax"]) for o in s["other_currency"]] == [(omr.number, "OMR", 200)]
+    assert [o["number"] for o in s["other_currency"]] == [o["number"] for o in _ret(db, uk)["other_currency"]]
     # the endpoint, asked without a currency, gives the same
     r = uk["login"]().get("/reports/tax-summary?from=2026-04-01&to=2026-06-30")
     assert r.status_code == 200, r.text

@@ -268,10 +268,28 @@ def test_tax_summary_credit_notes_mixed_rates_and_purchases(db, uk):
     assert s["input_tax"] == b["4"] == 72
     assert s["net_tax"] == b["1"] - b["4"]
     # the credit's VAT spread over the invoice's rates, its base over its treatments, to the penny
-    assert s["by_rate"]["20"] == {"output": D("190.12"), "input": 72, "base": 0}
+    assert s["by_rate"]["20"] == {"output": D("190.12"), "input": 72, "base": D("950.62") + 360}
+    assert s["by_rate"]["5"]["base"] == D("475.31")
     assert s["by_rate"]["5"]["output"] == D("23.77")
     assert s["by_treatment"]["standard"]["output"] == D("213.89")
     assert s["by_treatment"]["standard"]["input"] == 72
     assert s["by_treatment"]["standard"]["base"] == D("1425.93") + 360
     assert s["by_treatment"]["exempt"]["base"] == D("285.18")
     assert int(s["by_treatment"]["standard"]["base"] + s["by_treatment"]["exempt"]["base"] - 360) == b["6"]
+
+
+def test_tax_summary_by_rate_base(db, uk):
+    """Bug #38: by_rate[*].base was always 0 — the net of the lines at each
+    rate was only ever added to by_treatment."""
+    _inv(db, uk, "sales", [(100, 20, "standard")])
+    s = _summary(db, uk)
+    assert s["by_rate"]["20"] == {"output": 20, "input": 0, "base": 100}
+    assert s["by_treatment"]["standard"]["base"] == 100
+
+
+def test_tax_summary_by_rate_base_net_of_credit_notes(db, uk):
+    sale = _inv(db, uk, "sales", [(100, 20, "standard")])
+    _credit(db, uk, sale, 60)                     # £60 gross of £120 → £10 VAT, £50 ex VAT back
+    b, s = _ret(db, uk)["boxes"], _summary(db, uk)
+    assert s["by_rate"]["20"] == {"output": 10, "input": 0, "base": 50}
+    assert s["by_rate"]["20"]["base"] == s["by_treatment"]["standard"]["base"] == b["6"]

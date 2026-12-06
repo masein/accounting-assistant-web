@@ -161,6 +161,7 @@ def compute_tax_summary(
                 t = _line_tax(it.line_total, it.tax_rate, it.taxable, inv.currency, old)
                 _bucket(by_treatment, treatment, side, t)
                 _bucket(by_rate, f"{float(it.tax_rate or 0):g}", side, t)
+                _bucket(by_rate, f"{float(it.tax_rate or 0):g}", "base", base)
             elif treatment == "reverse_charge":
                 # Cross-border B2B: customer self-accounts. Notional output AND
                 # input that net to zero — recorded/labelled, never added to net.
@@ -196,6 +197,8 @@ def compute_tax_summary(
         items = list(inv.items or [])
         rate_vat: dict[str, Any] = {}
         treatment_base: dict[str, Any] = {}
+        # the standard base by rate; None: standard lines not taxed, outside by_rate
+        rate_base: dict[Any, Any] = {}
         inv_base = inv_vat = 0
         for it in items:
             total = plain(it.line_total or 0)
@@ -203,6 +206,8 @@ def compute_tax_summary(
             treatment = (getattr(it, "tax_treatment", "standard") or "standard")
             treatment_base[treatment] = treatment_base.get(treatment, 0) + total
             if treatment == "standard":
+                rkey = f"{float(it.tax_rate or 0):g}" if it.taxable else None
+                rate_base[rkey] = rate_base.get(rkey, 0) + total
                 t = _line_tax(total, it.tax_rate, it.taxable, inv.currency, old)
                 if t:
                     key = f"{float(it.tax_rate or 0):g}"
@@ -221,6 +226,10 @@ def compute_tax_summary(
                 _bucket(by_rate, key, side, -part)
         for key, part in _allocate(plain(to_decimal(amount) - to_decimal(vat)), treatment_base, places).items():
             _bucket(by_treatment, key, "base", -part)
+            if key == "standard":
+                for rkey, rpart in _allocate(part, rate_base, places).items():
+                    if rkey is not None:
+                        _bucket(by_rate, rkey, "base", -rpart)
 
     rates_sorted = sorted(rates)
     if rates_sorted:

@@ -1303,7 +1303,9 @@ class GetTaxSummaryInput(BaseModel):
         "Period start (defaults to the current VAT period start: the Jalali season for an "
         "Iranian company, the calendar quarter otherwise)."))
     to_date: date | None = Field(None, description="Period end (defaults to today).")
-    currency: str | None = Field(None, description="Filter by currency; defaults to all.")
+    currency: str | None = Field(None, description=(
+        "Currency to total (ISO code); defaults to the company's base currency. Invoices in "
+        "any other currency are never converted or added: they are listed in 'other_currency'."))
 
 
 class GetTaxSummary(BaseTool):
@@ -1315,7 +1317,10 @@ class GetTaxSummary(BaseTool):
         "tax rates recorded on invoices. Use this for 'how much tax/VAT do I "
         "owe' questions. The result includes 'assumptions' (the rates used) and "
         "a 'caveat'. ALWAYS relay the caveat to the user verbatim — even if they "
-        "say 'just give me the number' — and state the assumptions. Do NOT "
+        "say 'just give me the number' — and state the assumptions. The figures "
+        "are in the returned 'currency' only; if 'other_currency' is not empty, "
+        "say how many invoices in which currencies were left out of the figures "
+        "(and their tax), never that the figures cover all invoices. Do NOT "
         "invent tax law, rates for other jurisdictions, or filing deadlines; if "
         "asked, say the current rules must be verified with a tax professional."
     )

@@ -97,6 +97,28 @@ def default_period_start(db: Session, today: date) -> date:
     return date(today.year, ((today.month - 1) // 3) * 3 + 1, 1)
 
 
+# The currency a book with no base currency set keeps its accounts in, by its
+# reporting locale. Omani and Emirati books have no locale of their own: their
+# country is their base currency (app/services/locale_service.py).
+_LOCALE_CURRENCIES = {"uk": "GBP", "ir": "IRR"}
+
+
+def summary_currency(db: Session, currency: str | None = None) -> str:
+    """The currency a tax summary is in: the one asked for, else the book's
+    base currency — the only one the VAT returns count (app/services/uk_mtd/
+    vat.py, tax_ir.py) — else its reporting locale's (pounds for a UK book, as
+    its VAT return assumes). Invoices in any other currency are left out and
+    listed, never added to these figures unconverted (issue #54)."""
+    if currency and currency.strip():
+        return currency.strip().upper()
+    from app.services.fx_service import DEFAULT_REPORTING_CURRENCY, configured_base_currency
+    from app.services.locale_service import get_reporting_locale
+    base = configured_base_currency(db)
+    if base:
+        return base.upper()
+    return _LOCALE_CURRENCIES.get(get_reporting_locale(db), DEFAULT_REPORTING_CURRENCY)
+
+
 def compute_tax_summary(
     db: Session,
     from_date: date,
@@ -119,9 +141,16 @@ def compute_tax_summary(
         )
         .options(selectinload(Invoice.items))
     )
-    if currency:
-        q = q.where(Invoice.currency == currency.strip().upper())
-    invoices = db.execute(q).scalars().all()
+    currency = summary_currency(db, currency)
+    invoices = []
+    # invoices in another currency: left out of the figures, listed as the VAT returns list them
+    other_currency: list[dict[str, Any]] = []
+    for inv in db.execute(q).scalars().all():
+        if (inv.currency or currency).upper() == currency:
+            invoices.append(inv)
+        elif inv.kind in ("sales", "purchase"):
+            other_currency.append({"number": inv.number, "kind": inv.kind, "currency": inv.currency,
+                                   "amount": plain(inv.amount or 0), "tax": _invoice_tax(inv)[0]})
 
     output_tax = 0
     input_tax = 0
@@ -182,8 +211,7 @@ def compute_tax_summary(
     from app.services.tax_ir import _share
     cq = select(CreditNote).where(CreditNote.date >= from_date, CreditNote.date <= to_date,
                                   CreditNote.note_type == "reduction")
-    if currency:
-        cq = cq.where(CreditNote.currency == currency.strip().upper())
+    cq = cq.where(CreditNote.currency == currency)
     notes = db.execute(cq).scalars().all()
     posted = posted_vats(db, notes)
     for cn in notes:
@@ -244,7 +272,7 @@ def compute_tax_summary(
     return {
         "from_date": from_date.isoformat(),
         "to_date": to_date.isoformat(),
-        "currency": (currency or "").upper() or None,
+        "currency": currency,
         "output_tax": output_tax,
         "input_tax": input_tax,
         "net_tax": output_tax - input_tax,
@@ -255,6 +283,7 @@ def compute_tax_summary(
         "by_rate": by_rate,
         "reverse_charge_notional": reverse_charge_notional,
         "jurisdictions": sorted(jurisdictions),
+        "other_currency": other_currency,
         "assumptions": assumptions,
         "caveat": TAX_CAVEAT,
     }

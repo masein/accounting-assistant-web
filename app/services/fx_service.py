@@ -34,6 +34,12 @@ DEFAULT_REPORTING_CURRENCY = "IRR"
 
 
 def get_reporting_currency(db: Session) -> str:
+    return configured_base_currency(db) or DEFAULT_REPORTING_CURRENCY
+
+
+def configured_base_currency(db: Session) -> str | None:
+    """The base currency the book has set — the tenant company's own, else the
+    reporting-currency setting — or None when neither is set."""
     # In a tenant-scoped request the company's own base currency wins.
     from app.db.tenant import get_current_company
     cid = get_current_company()
@@ -52,7 +58,7 @@ def get_reporting_currency(db: Session) -> str:
     ).scalar_one_or_none()
     if row and (row.value or "").strip():
         return row.value.strip()
-    return DEFAULT_REPORTING_CURRENCY
+    return None
 
 
 def _current_company_row(db: Session):

@@ -232,7 +232,7 @@ class Relay:
                 else:
                     await self.tg(call["method"], **(call.get("params") or {}))
             except (TelegramError, httpx.HTTPError, KeyError, ValueError) as exc:
-                log.warning("update %s: %s failed: %s", update.get("update_id"), call.get("method"), exc)
+                log.warning("update %s: %s failed: %s", update.get("update_id"), call.get("method"), _why(exc))
 
     async def _to_server(self, update: dict, files: dict[str, bytes]) -> dict:
         for attempt in range(1, APP_ATTEMPTS + 1):
@@ -241,7 +241,8 @@ class Relay:
             except PermissionError:
                 raise
             except (httpx.HTTPError, ValueError) as exc:
-                log.warning("update %s: the server didn't answer (attempt %s): %s", update.get("update_id"), attempt, exc)
+                log.warning("update %s: the server didn't answer (attempt %s): %s",
+                            update.get("update_id"), attempt, _why(exc))
                 if attempt < APP_ATTEMPTS:
                     await asyncio.sleep(self.cfg.retry_pause * attempt)
         # not dropped: the offset stays, and the next round sends it again (the server skips what it handled)
@@ -282,7 +283,7 @@ class Relay:
                     continue
                 data = await self.tg_file(info["file_path"])
             except (TelegramError, httpx.HTTPError, KeyError) as exc:
-                log.warning("update %s: couldn't fetch a file: %s", update.get("update_id"), exc)
+                log.warning("update %s: couldn't fetch a file: %s", update.get("update_id"), _why(exc))
                 continue
             if len(data) <= limit:
                 out[media["file_id"]] = data
@@ -299,7 +300,7 @@ class Relay:
                 await self.tg(call["method"], **(call.get("params") or {}))
                 sent += 1
             except (TelegramError, httpx.HTTPError, KeyError) as exc:
-                log.warning("outbox: %s failed: %s", call.get("method"), exc)
+                log.warning("outbox: %s failed: %s", call.get("method"), _why(exc))
         return sent
 
     async def outbox_loop(self) -> None:
@@ -312,7 +313,7 @@ class Relay:
             except PermissionError:
                 pause = 300.0                             # a server before 2026-11-28 has no outbox: ask rarely
             except (httpx.HTTPError, ValueError) as exc:
-                log.warning("outbox: the server didn't answer: %s", exc)
+                log.warning("outbox: the server didn't answer: %s", _why(exc))
                 pause = min(60.0, pause * 2)
 
     # --- the loop --------------------------------------------------------------------------------------------
@@ -326,7 +327,7 @@ class Relay:
                 log.error("%s — waiting 5 minutes", exc)
                 await asyncio.sleep(300)
             except (TelegramError, httpx.HTTPError) as exc:
-                log.warning("couldn't start: %s — retrying in 30 s", exc)
+                log.warning("couldn't start: %s — retrying in 30 s", _why(exc))
                 await asyncio.sleep(30)
         self._outbox = asyncio.create_task(self.outbox_loop())   # the support desk's replies, alongside the updates
         pause = 0.0
@@ -342,8 +343,14 @@ class Relay:
                 await asyncio.sleep(300)
             except (TelegramError, ServerUnavailable, httpx.HTTPError, ValueError, OSError) as exc:
                 pause = min(60.0, (pause or 1.0) * 2)
-                log.warning("polling failed (%s) — again in %.0f s", exc, pause)
+                log.warning("polling failed (%s) — again in %.0f s", _why(exc), pause)
                 await asyncio.sleep(pause)
+
+
+def _why(exc: BaseException) -> str:
+    """An error for the log: a timeout or a dropped connection has an empty message, so its name stands in
+    ("polling failed (ReadTimeout)", not "polling failed ()")."""
+    return str(exc) or type(exc).__name__
 
 
 def _photo_of(msg: dict) -> dict | None:

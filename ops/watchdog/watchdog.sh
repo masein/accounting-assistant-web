@@ -10,7 +10,7 @@
 #   watchdog.sh --test     send a test message to whoever is told
 #
 # Configuration: watchdog.env beside this script (or WATCHDOG_ENV), see watchdog.env.example. Bash 3.2 (macOS) and
-# later; needs docker, curl, df.
+# later; needs docker, curl, df (and dig, to tell this Mac's DNS failing from the site being down).
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -40,6 +40,8 @@ DISK_MIN_GB=${DISK_MIN_GB:-20}
 FAILS_BEFORE_ALERT=${FAILS_BEFORE_ALERT:-2}          # two rounds in a row: a blip is not an outage
 REMIND_SECONDS=${REMIND_SECONDS:-21600}
 GAP_SECONDS=${GAP_SECONDS:-1800}                     # a round missed for this long: the Mac slept or was off
+# asked when this Mac can't look the server up: if they find it and the site answers there, it's this Mac's DNS
+PUBLIC_DNS=${PUBLIC_DNS:-"8.8.8.8 9.9.9.9 1.1.1.1"}
 
 mkdir -p "$STATE_DIR"
 LOG="$STATE_DIR/watchdog.log"
@@ -70,6 +72,10 @@ say() {   # say KEY ARG…: the message in ALERT_LANG
     case $key in
       prod)        printf '⚠️ سایت حسابداری جواب نمی‌دهد (%s): %s' "${APP_URL:-?}" "$1" ;;
       relay)       printf '⚠️ ربات تلگرام کار نمی‌کند: رلهٔ روی این مک %s. پیام‌ها به ربات جواب نمی‌گیرند.' "$1" ;;
+      prod_dns)    printf '⚠️ این مک نشانی سرور (%s) را پیدا نمی‌کند. خود سایت کار می‌کند (از راه DNS عمومی بررسی شد)، ولی ربات تلگرام و نسخهٔ زنده روی این مک به سرور نمی‌رسند.' "$1" ;;
+      dns_via)     printf ' این مک نشانی‌های %s را از %s می‌پرسد و جوابی نمی‌گیرد.' "$1" "$2" ;;
+      dns_netbird) printf ' این DNS مال NetBird است: NetBird را بررسی کنید (exit node یا سرورهای DNS آن در دسترس نیستند).' ;;
+      relay_dns)   printf '⚠️ ربات تلگرام کار نمی‌کند: رلهٔ روی این مک %s، چون این مک نشانی سرور را پیدا نمی‌کند. پیام‌ها به ربات جواب نمی‌گیرند.' "$1" ;;
       copy_link)   printf '⚠️ نسخهٔ زندهٔ پایگاه داده روی این مک از سرور جدا شده: %s.' "$1" ;;
       copy_files)  printf '⚠️ فایل‌های سرور روی این مک به‌روز نمی‌شوند: %s.' "$1" ;;
       copy_dumps)  printf '⚠️ پشتیبان ساعتی پایگاه داده روی این مک ساخته نمی‌شود: %s.' "$1" ;;
@@ -89,6 +95,10 @@ say() {   # say KEY ARG…: the message in ALERT_LANG
     case $key in
       prod)        printf "⚠️ The accounting site isn't answering (%s): %s" "${APP_URL:-?}" "$1" ;;
       relay)       printf "⚠️ The Telegram bot is down: the relay on this Mac %s. Messages to the bot get no answer." "$1" ;;
+      prod_dns)    printf "⚠️ This Mac can't look up the server's address (%s). The site itself is up (reached through public DNS), but the Telegram bot and the live copy on this Mac can't reach it." "$1" ;;
+      dns_via)     printf " This Mac asks %s for the %s names, and it isn't answering." "$2" "$1" ;;
+      dns_netbird) printf " That is NetBird's DNS: check NetBird (its exit node or its DNS servers are out of reach)." ;;
+      relay_dns)   printf "⚠️ The Telegram bot is down: the relay on this Mac %s, because this Mac can't look up the server's address. Messages to the bot get no answer." "$1" ;;
       copy_link)   printf "⚠️ The live copy of the database on this Mac has lost the server: %s." "$1" ;;
       copy_files)  printf "⚠️ The server's files aren't being copied to this Mac: %s." "$1" ;;
       copy_dumps)  printf "⚠️ The hourly database dump on this Mac isn't being made: %s." "$1" ;;
@@ -153,10 +163,60 @@ send() {
 
 # --- the checks: each prints why it fails, nothing when all is well ------------------------------------------------
 
+# which DNS server this Mac asks for the name $1 when a resolver takes over its domain (a VPN such as NetBird;
+# macOS): «100.64.255.254 example.com», or nothing
+resolver_for() {
+  command -v scutil >/dev/null 2>&1 || return 0
+  scutil --dns 2>/dev/null | awk -v h="$1" '
+    /^DNS configuration \(for scoped/ { exit }
+    /^resolver #/ { d = ""; ns = "" }
+    /^  domain / { d = $3 }
+    /nameserver\[0\]/ { ns = $3 }
+    /^  flags/ { if (d != "" && ns != "" && (h == d || substr(h, length(h) - length(d)) == "." d)) { print ns " " d; exit } }'
+}
+
+# «NetBird» when the DNS server $1 sits in NetBird's own network (NetBird answers for it)
+vpn_of() {
+  local ip
+  command -v netbird >/dev/null 2>&1 || return 0
+  ip=$(netbird status 2>/dev/null | awk '/^NetBird IP:/ {print $3; exit}')
+  ip=${ip%%/*}
+  [ -n "$1" ] && [ -n "$ip" ] && [ "${1%.*.*}" = "${ip%.*.*}" ] && echo NetBird
+  return 0
+}
+
+# curl couldn't look the server up. If public DNS finds it and the site answers at that address, the trouble is this
+# Mac's DNS, not the site: prints «dns|host|resolver|domain|vpn» (the last three when known). Fails otherwise.
+mac_dns_trouble() {
+  local rest host port ip ns via
+  command -v dig >/dev/null 2>&1 || return 1
+  rest=${APP_URL#*://}; rest=${rest%%/*}
+  host=${rest%%:*}; port=${rest#*:}
+  if [ "$port" = "$rest" ]; then case $APP_URL in https:*) port=443 ;; *) port=80 ;; esac; fi
+  for ns in $PUBLIC_DNS; do
+    ip=$(dig +short +time=3 +tries=1 "@$ns" "$host" A 2>/dev/null | grep -E '^[0-9]+(\.[0-9]+){3}$' | head -1)
+    [ -n "$ip" ] && break
+  done
+  [ -n "$ip" ] || return 1
+  curl -sS -m 20 --resolve "$host:$port:$ip" "$APP_URL/health" 2>/dev/null | grep -q '"status":"ok"' || return 1
+  via=$(resolver_for "$host")
+  if [ -n "$via" ]; then
+    printf 'dns|%s|%s|%s|%s' "$host" "${via%% *}" "${via#* }" "$(vpn_of "${via%% *}")"
+  else
+    printf 'dns|%s|||' "$host"
+  fi
+}
+
 check_prod() {
-  local out
+  local out rc dns
+  rm -f "$STATE_DIR/dns.fail"
   if [ -z "$APP_URL" ]; then printf 'APP_URL is not set in %s' "$CONF"; return; fi
-  out=$(curl -sS -m 20 "$APP_URL/health" 2>&1) || { printf '%s' "${out:-no answer}" | head -c 160; return; }
+  out=$(curl -sS -m 20 "$APP_URL/health" 2>&1); rc=$?
+  if [ "$rc" -eq 6 ] && dns=$(mac_dns_trouble); then
+    echo "$dns" > "$STATE_DIR/dns.fail"            # the relay's check says why too
+    printf '%s' "$dns"; return
+  fi
+  [ "$rc" -eq 0 ] || { printf '%s' "${out:-no answer}" | head -c 160; return; }
   printf '%s' "$out" | grep -q '"status":"ok"' || { printf 'health says %s' "$(printf '%s' "$out" | head -c 160)"; return; }
   printf '%s' "$out" | grep -q '"database":"connected"' || printf 'its database is not connected'
 }
@@ -166,7 +226,24 @@ check_relay() {
   state=$(docker inspect -f '{{.State.Status}}' "$RELAY_CONTAINER" 2>/dev/null)
   if [ "$state" != running ]; then printf 'is %s' "${state:-not there}"; return; fi
   age=$(( NOW - $(mtime "$RELAY_DIR/state/alive" || echo 0) ))
-  if [ "$age" -gt "$RELAY_STALE_SECONDS" ]; then printf 'has not polled Telegram for %s' "$(span "$age")"; fi
+  if [ "$age" -gt "$RELAY_STALE_SECONDS" ]; then
+    printf 'has not polled Telegram for %s' "$(span "$age")"
+    if [ -s "$STATE_DIR/dns.fail" ]; then printf '|dns'; fi    # because this Mac can't look the server up
+  fi
+}
+
+# the message for a failing check: its WHY, or what this Mac's DNS failing means for it
+alert_text() {
+  local c=$1 why=$2 host ns domain vpn
+  case $c:$why in
+    prod:dns\|*)
+      IFS='|' read -r _ host ns domain vpn <<< "$why"
+      say prod_dns "$host"
+      if [ -n "$ns" ] && [ -n "$domain" ]; then say dns_via "$domain" "$ns"; fi
+      if [ "$vpn" = NetBird ]; then say dns_netbird; fi ;;
+    relay:*\|dns) say relay_dns "${why%|dns}" ;;
+    *) say "$c" "$why" ;;
+  esac
 }
 
 check_copy_link() {
@@ -256,7 +333,7 @@ for c in $CHECKS; do
   [ "$fails" -ge "$FAILS_BEFORE_ALERT" ] || continue
   told=$(cat "$told_f" 2>/dev/null || echo "")
   if [ -z "$told" ] || [ $(( NOW - told )) -ge "$REMIND_SECONDS" ]; then
-    msg=$(say "$c" "$why")
+    msg=$(alert_text "$c" "$why")
     [ -n "$told" ] && msg="$(say still "$(clock "$(cat "$since_f")")")$msg"
     # said once it reached someone; tried again next round if it didn't
     send "$msg" && echo "$NOW" > "$told_f"

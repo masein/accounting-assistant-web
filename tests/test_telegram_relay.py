@@ -237,6 +237,17 @@ def test_the_server_side_and_the_relay_agree():
     assert {".env", "token.env", "state/"} <= set((ROOT / "ops/telegram-relay/.gitignore").read_text().split())
 
 
+def test_the_relay_asks_public_dns_and_names_an_empty_error():
+    """CW9: this Mac's DNS failed for the server's domain for 4½ days; the relay asks public DNS itself. A timeout's
+    empty message no longer logs as "polling failed ()"."""
+    compose = (ROOT / "ops/telegram-relay/compose.yml").read_text(encoding="utf-8")
+    for default in ("8.8.8.8", "9.9.9.9", "1.1.1.1"):
+        assert default in compose.split("dns:", 1)[1].split("volumes:", 1)[0]
+    assert relay_mod._why(httpx.ReadTimeout("")) == "ReadTimeout"
+    lookup = "[Errno -2] Name or service not known"
+    assert relay_mod._why(httpx.ConnectError(lookup)) == lookup
+
+
 def test_the_outbox_is_fetched_and_sent(tmp_path):
     """DA9: the support desk's reply waits on the server; the relay fetches it and sends it, once."""
     w = World(tmp_path)

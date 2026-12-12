@@ -58,6 +58,9 @@ from before 2026-11-28 don't read.
 - **Files don't arrive, or the server answers 422:** the server is older than the relay; update the server first.
 - **`Conflict: terminated by other getUpdates request`:** another program is polling the same bot. Only one relay
   may run per bot.
+- **`Name or service not known` for the server:** this Mac can't look up its name. The relay asks public DNS
+  itself (`dns:` in `compose.yml`, `RELAY_DNS_1..3` in `.env`), so this only shows when those can't be reached
+  either. The watchdog says which DNS server this Mac asks for the domain (scenario CW9).
 - **No replies, and no errors in the log:** check that the bot's settings page says it's in relay mode, and that
   `APP_URL` is the address users open.
 

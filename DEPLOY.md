@@ -531,6 +531,11 @@ when it wakes. On the owner's Mac it runs from a folder beside the relay and the
 live copy (for example `~/accounting/watchdog`) under launchd, and tells the
 Telegram chat the owner linked in the app (`ALERT_USERNAME`).
 
+When this Mac can't even look up production's name, the watchdog asks public
+DNS and tries the site there, so it says "this Mac's DNS" (and which DNS server
+this Mac asks, e.g. NetBird's) instead of "the site isn't answering". The relay
+asks public DNS itself, so the bot keeps working meanwhile (scenario CW9).
+
 Its settings are in `watchdog.env` beside it (`chmod 600`; `install.sh` sets
 that). `APP_URL` — production's address, e.g. `https://app.example.com` — has no
 default: while it's empty the `prod` check fails and says so.

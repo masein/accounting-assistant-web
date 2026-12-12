@@ -14,6 +14,12 @@ it stays wrong, and once more when it is right. See DEPLOY.md §15.
 | `copy_dumps` | the newest hourly dump is older than 2 h 10 min |
 | `disk` | less than 20 GB is free where the copy is kept |
 
+When `prod` can't even look up the server's name, the watchdog asks public DNS (`PUBLIC_DNS`, 8.8.8.8 9.9.9.9
+1.1.1.1) and tries the site at that address. If it answers, the site is fine and this Mac's DNS is the trouble: the
+message says so, names the DNS server this Mac asks for that domain (a VPN such as NetBird can take a domain's
+lookups over) and, when that server is NetBird's, says to check NetBird. A relay stuck meanwhile is said to be stuck
+because of it. (Scenario CW9: 4½ days in December 2026 when NetBird's exit node was out of reach.)
+
 A round missed for more than half an hour — the Mac asleep or off — is said when it wakes: meanwhile nothing was
 checked, the bot didn't answer and the copy fell behind. The Mac can't say it is off; a message like that after a
 quiet night means it slept.

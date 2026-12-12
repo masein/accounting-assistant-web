@@ -37,6 +37,10 @@ for a in "$@"; do
   case "$a" in
     */health)
       if [ "${STUB_PROD:-up}" = down ]; then echo "curl: (7) Failed to connect" >&2; exit 7; fi
+      if [ "${STUB_PROD:-up}" = nodns ]; then              # this Mac can't look the name up; the address works
+        case " $* " in *" --resolve "*) [ "${STUB_SITE:-up}" = up ] || exit 7 ;;
+          *) echo "curl: (6) Could not resolve host: books.example" >&2; exit 6 ;; esac
+      fi
       echo "${STUB_HEALTH:-{\"status\":\"ok\",\"database\":\"connected\"\}}"; exit 0 ;;
   esac
 done
@@ -55,6 +59,38 @@ printf '%s\t%s\n' "$chat" "$text" >> "$STUB_SENT"
 echo '{"ok":true,"result":{}}'
 """
 
+DIG = r"""#!/bin/bash
+echo "dig $*" >> "$STUB_ARGV"
+[ "${STUB_PUBLIC_DNS:-up}" = up ] && echo "203.0.113.7"
+exit 0
+"""
+
+SCUTIL = r"""#!/bin/bash
+cat <<'EOF'
+DNS configuration
+
+resolver #1
+  nameserver[0] : 192.0.2.53
+  flags    : Request A records
+
+resolver #2
+  domain   : example
+  nameserver[0] : 100.64.255.254
+  flags    : Supplemental, Request A records
+
+DNS configuration (for scoped queries)
+
+resolver #1
+  domain   : books.example
+  nameserver[0] : 192.0.2.99
+  flags    : Scoped, Request A records
+EOF
+"""
+
+NETBIRD = r"""#!/bin/bash
+echo "NetBird IP: 100.64.0.3/16"
+"""
+
 
 @pytest.fixture()
 def dog(tmp_path):
@@ -62,7 +98,7 @@ def dog(tmp_path):
         pytest.skip("no bash")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    for name, body in (("docker", DOCKER), ("curl", CURL)):
+    for name, body in (("docker", DOCKER), ("curl", CURL), ("dig", DIG), ("scutil", SCUTIL), ("netbird", NETBIRD)):
         (bin_ / name).write_text(body)
         (bin_ / name).chmod(0o755)
     relay, copy, state = tmp_path / "relay", tmp_path / "copy", tmp_path / "state"
@@ -125,6 +161,45 @@ def test_production_down_is_said_once_reminded_and_said_back(dog):
     [(_, back)] = dog.run(T0 + 300 + 21900)
     assert back.startswith("✅ Back to normal: the accounting site (after 6 h")
     assert dog.run(T0 + 300 + 22200) == []
+
+
+def test_this_macs_dns_is_told_apart_from_the_site_being_down(dog):
+    """CW9 (2026-12-07 → 12): NetBird answered this Mac's lookups for the server's domain and stopped answering. For
+    4½ days the watchdog said the site was down while only this Mac couldn't find it, and the bot was silent."""
+    dog.run(T0, STUB_PROD="nodns")
+    [(_, text)] = dog.run(T0 + 300, STUB_PROD="nodns")
+    assert text.startswith("⚠️ This Mac can't look up the server's address (books.example). The site itself is up")
+    assert "This Mac asks 100.64.255.254 for the example names" in text      # the resolver, not the scoped one
+    assert "That is NetBird's DNS: check NetBird" in text
+    assert "isn't answering (https" not in text
+    argv = dog.argv_file.read_text()
+    assert "dig +short +time=3 +tries=1 @8.8.8.8 books.example A" in argv
+    assert "--resolve books.example:443:203.0.113.7" in argv
+    # the relay stuck meanwhile says why
+    dog.run(T0 + 600, STUB_PROD="nodns", alive=900)
+    [(_, relay)] = dog.run(T0 + 900, STUB_PROD="nodns", alive=1200)
+    assert relay.startswith("⚠️ The Telegram bot is down: the relay on this Mac has not polled Telegram for 20 min, "
+                            "because this Mac can't look up the server's address.")
+    [(_, back), (_, relay_back)] = dog.run(T0 + 1200)
+    assert back.startswith("✅ Back to normal: the accounting site")
+    assert relay_back.startswith("✅ Back to normal: the Telegram bot")
+
+
+@pytest.mark.parametrize("stub", [{"STUB_PUBLIC_DNS": "down"}, {"STUB_SITE": "down"}])
+def test_a_name_public_dns_cant_find_or_a_site_down_there_is_the_site(dog, stub):
+    dog.run(T0, STUB_PROD="nodns", **stub)
+    [(_, text)] = dog.run(T0 + 300, STUB_PROD="nodns", **stub)
+    assert text.startswith("⚠️ The accounting site isn't answering (https://books.example)")
+    assert "Could not resolve host" in text
+
+
+def test_this_macs_dns_in_persian_and_without_a_vpn(dog, tmp_path):
+    (tmp_path / "bin" / "netbird").unlink()
+    dog.run(T0, STUB_PROD="nodns", ALERT_LANG="fa")
+    [(_, text)] = dog.run(T0 + 300, STUB_PROD="nodns", ALERT_LANG="fa")
+    assert text.startswith("⚠️ این مک نشانی سرور (books.example) را پیدا نمی‌کند.")
+    assert "نشانی‌های example را از 100.64.255.254 می‌پرسد" in text
+    assert "NetBird" not in text
 
 
 def test_production_answering_badly(dog):

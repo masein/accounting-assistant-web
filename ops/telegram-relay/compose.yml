@@ -13,6 +13,13 @@ services:
     env_file:
       - token.env
       - .env
+    # Public DNS, asked by the relay itself: this Mac's own DNS can fail for the server's domain while the internet
+    # works (a VPN such as NetBird answering for it: 4½ days without the bot, 2026-12-07 → 12, scenario CW9).
+    # RELAY_DNS_1..3 in .env change them.
+    dns:
+      - ${RELAY_DNS_1:-8.8.8.8}
+      - ${RELAY_DNS_2:-9.9.9.9}
+      - ${RELAY_DNS_3:-1.1.1.1}
     volumes:
       - ./state:/state                 # the offset of the last update handled
     logging:

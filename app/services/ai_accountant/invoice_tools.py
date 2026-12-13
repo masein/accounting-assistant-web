@@ -73,6 +73,9 @@ class ListInvoicesInput(BaseModel):
     open_only: bool = Field(True, description="Only invoices with a balance still due (default). False lists paid/voided too.")
     overdue_only: bool = Field(False, description="Only invoices past their due date with a balance.")
     party: str | None = Field(None, description="Customer/supplier name to filter by.")
+    from_date: _date | None = Field(None, description="Only invoices issued on or after this day.")
+    to_date: _date | None = Field(None, description="Only invoices issued on or before this day.")
+    issued_only: bool = Field(False, description="Leave out draft, voided and canceled invoices; with open_only false: issued ones, paid or not.")
     limit: int = Field(25, ge=1, le=200)
 
 
@@ -96,11 +99,17 @@ class ListInvoices(BaseTool):
             if ent is None:
                 raise ToolError(f"No customer or supplier named {args.party!r}", code="entity_not_found")
             q = q.where(Invoice.entity_id == ent.id)
+        if args.from_date:
+            q = q.where(Invoice.issue_date >= args.from_date)
+        if args.to_date:
+            q = q.where(Invoice.issue_date <= args.to_date)
         rows = ctx.db.execute(q.order_by(Invoice.due_date)).scalars().all()
         out = []
         for inv in rows:
             r = _read(ctx, inv, today)
             if args.open_only and (r["balance_due"] <= 0 or inv.status in ("draft", "voided", "canceled")):
+                continue
+            if args.issued_only and inv.status in ("draft", "voided", "canceled"):
                 continue
             if args.overdue_only and r["overdue_days"] <= 0:
                 continue

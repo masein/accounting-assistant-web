@@ -296,6 +296,7 @@ window.I18N_PACKS.fa = Object.assign({
         supportYou: "شما",
         supportAttached: "{n} فایل پیوست شد",
         supportTooLarge: "این فایل بیش از ۲۰ مگابایت است.",
+        supportFormats: "یک تصویر PNG، JPEG یا WebP یا یک فایل PDF (حداکثر ۲۰ مگابایت) پیوست کنید یا اینجا بکشید و رها کنید",
         supportFailed: "ارسال نشد — دوباره امتحان کنید.",
         notifyReadAll: "خواندن همه",
         notifyEmpty: "اعلان جدیدی ندارید.",

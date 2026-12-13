@@ -643,6 +643,19 @@ EXACT: dict[str, dict[str, str]] = {
     "Add the company's economic code (شماره اقتصادی) or national id to the company profile.": {"fa": 'کد اقتصادی یا شناسه ملی شرکت را در مشخصات شرکت وارد کنید.', "es": 'Añade el código económico (شماره اقتصادی) o el identificador nacional en el perfil de la empresa.', "ar": 'أضف الرمز الاقتصادي للشركة (شماره اقتصادی) أو معرّفها الوطني إلى ملف الشركة.'},
     'The customer has no national id or economic code, so this goes as نوع دوم (type 2).': {"fa": 'مشتری کد ملی، شناسه ملی یا کد اقتصادی ندارد؛ این فاکتور از نوع دوم ارسال می‌شود.', "es": 'El cliente no tiene identificador nacional ni código económico, así que se envía como tipo 2 (نوع دوم).', "ar": 'ليس للعميل معرّف وطني ولا رمز اقتصادي، لذا تُرسل هذه الفاتورة من النوع الثاني (نوع دوم).'},
     "The customer's national id must be 10 digits (person) or 11 digits (company).": {"fa": 'کد ملی مشتری حقیقی باید ۱۰ رقم و شناسه ملی مشتری حقوقی ۱۱ رقم باشد.', "es": 'El identificador nacional del cliente debe tener 10 dígitos (persona) u 11 (empresa).', "ar": 'يجب أن يتكون المعرّف الوطني للعميل من 10 أرقام (فرد) أو 11 رقمًا (شركة).'},
+    "The customer's national id fails its check digit; re-check the number.": {"fa": 'رقم کنترل کد/شناسه ملی مشتری درست نیست؛ شماره را دوباره بررسی کنید.', "es": 'El dígito de control del identificador nacional del cliente no coincide; revise el número.', "ar": 'رقم التحقق في المعرّف الوطني للعميل غير صحيح؛ راجع الرقم.'},
+    "The customer's economic code is not valid; re-check the number.": {"fa": 'کد اقتصادی مشتری معتبر نیست؛ شماره را دوباره بررسی کنید.', "es": 'El código económico del cliente no es válido; revise el número.', "ar": 'الرمز الاقتصادي للعميل غير صالح؛ راجع الرقم.'},
+    # a party's Iranian ids are checked when saved (issue #3)
+    ("The national id is not valid: a person's national code has 10 digits and a company's national id 11, "
+     "with a matching check digit."): {
+        "fa": 'کد/شناسه ملی معتبر نیست: کد ملی شخص حقیقی ۱۰ رقم و شناسه ملی شخص حقوقی ۱۱ رقم است و رقم آخر باید با رقم کنترل بخواند.',
+        "es": 'El identificador nacional no es válido: el de una persona tiene 10 dígitos y el de una empresa 11, con el dígito de control correcto.',
+        "ar": 'المعرّف الوطني غير صالح: الرمز الوطني للفرد من 10 أرقام والمعرّف الوطني للشركة من 11 رقمًا، مع رقم تحقق صحيح.'},
+    ("The economic code is not valid: a company's is its 11-digit national id, a person's a 10-digit "
+     "national code or a 12- or 14-digit code."): {
+        "fa": 'کد اقتصادی معتبر نیست: کد اقتصادی شخص حقوقی همان شناسه ملی ۱۱ رقمی است و کد اقتصادی شخص حقیقی کد ملی ۱۰ رقمی یا کدی ۱۲ یا ۱۴ رقمی.',
+        "es": 'El código económico no es válido: el de una empresa es su identificador nacional de 11 dígitos; el de una persona, su código nacional de 10 dígitos o un código de 12 o 14 dígitos.',
+        "ar": 'الرمز الاقتصادي غير صالح: رمز الشركة هو معرّفها الوطني من 11 رقمًا، ورمز الفرد رمزه الوطني من 10 أرقام أو رمز من 12 أو 14 رقمًا.'},
     "The customer's postal code must be 10 digits.": {"fa": 'کد پستی مشتری باید ۱۰ رقم باشد.', "es": 'El código postal del cliente debe tener 10 dígitos.', "ar": 'يجب أن يتكون الرمز البريدي للعميل من 10 أرقام.'},
     'The customer has no postal code.': {"fa": 'مشتری کد پستی ندارد.', "es": 'El cliente no tiene código postal.', "ar": 'ليس للعميل رمز بريدي.'},
     'This invoice has credit notes; send them as return invoices (برگشت از فروش) separately.': {"fa": 'این فاکتور برگ بستانکار دارد؛ آن‌ها را جداگانه به‌صورت صورتحساب برگشت از فروش ارسال کنید.', "es": 'Esta factura tiene notas de crédito; envíalas por separado como facturas de devolución (برگشت از فروش).', "ar": 'لهذه الفاتورة إشعارات دائنة؛ أرسلها منفصلة كفواتير مرتجعات مبيعات (برگشت از فروش).'},

@@ -60,7 +60,7 @@ def test_a_long_line_shrinks_to_its_box():
 
 def test_the_iranian_fields(ir):
     party = ir.party("supplier", "Pars Paper")
-    ir.api.patch(f"/entities/{party['id']}", json={"national_id": "10101234567"})
+    ir.api.patch(f"/entities/{party['id']}", json={"national_id": "10101234565"})
     c = ir.cheque(direction="pay", amount=12_500_000, due_date="2026-09-27", entity_id=party["id"])
     assert c["counterparty"] == "Pars Paper"                     # named after its party
     with use_company(ir.cid):
@@ -72,7 +72,7 @@ def test_the_iranian_fields(ir):
             "date": "۱۴۰۵/۰۷/۰۵",
             "date_words": "پنجم مهر ماه یک هزار و چهارصد و پنج",
             "payee": "Pars Paper",
-            "national_id": "۱۰۱۰۱۲۳۴۵۶۷",
+            "national_id": "۱۰۱۰۱۲۳۴۵۶۵",
             "amount_words": "دوازده میلیون و پانصد هزار ریال",
             "amount": "#۱۲,۵۰۰,۰۰۰#",
         }

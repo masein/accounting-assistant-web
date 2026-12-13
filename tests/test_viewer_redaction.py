@@ -89,7 +89,7 @@ def test_invoice_and_quote_pdfs_and_the_ttms_figures_too(client, db):
     owner, cid = _company(client, db, "ir", "IRR")
     try:
         owner = _as(client, "owner", cid)
-        buyer = owner.post("/entities", json={"type": "client", "name": "Aria Trading", "national_id": "0012345678",
+        buyer = owner.post("/entities", json={"type": "client", "name": "Aria Trading", "national_id": "0012345679",
                                               "economic_code": "411111111111"}).json()
         inv = owner.post("/invoices", json={"number": f"V-{_uuid.uuid4().hex[:4]}", "kind": "sales",
                                             "status": "issued", "issue_date": "2026-07-01", "due_date": "2026-07-30",
@@ -116,7 +116,7 @@ def test_invoice_and_quote_pdfs_and_the_ttms_figures_too(client, db):
             return [r for key in ("sales", "purchases") for r in report.get(key, []) if isinstance(r, dict)]
 
         owner_rows, viewer_rows = rows(mine), rows(theirs)
-        assert any(r.get("national_id") == "0012345678" for r in owner_rows)
+        assert any(r.get("national_id") == "0012345679" for r in owner_rows)
         assert viewer_rows and all(not r.get("national_id") for r in viewer_rows)
         assert [r.get("total") for r in viewer_rows] == [r.get("total") for r in owner_rows]
         assert [r.get("economic_code") for r in viewer_rows] == [r.get("economic_code") for r in owner_rows]

@@ -121,8 +121,8 @@ def _setup(api, **settings):
 
 
 def _customer(api, **over):
-    body = {"type": "client", "name": f"خریدار {uuid.uuid4().hex[:4]}", "national_id": "10101010101",
-            "economic_code": "10101010101", "postal_code": "1234567890", **over}
+    body = {"type": "client", "name": f"خریدار {uuid.uuid4().hex[:4]}", "national_id": "10101010103",
+            "economic_code": "10101010103", "postal_code": "1234567890", **over}
     r = api.post("/entities", json=body)
     assert r.status_code == 201, r.text
     return r.json()
@@ -162,8 +162,8 @@ def test_packet_for_a_b2b_invoice(co, db):
     assert pv["ready"] is True and pv["problems"] == [] and pv["provisional"] is True
     h, body = pv["packet"]["header"], pv["packet"]["body"]
     assert h["inty"] == 1 and h["inp"] == 1 and h["ins"] == 1
-    assert h["tins"] == "14001234567" and h["tob"] == 2 and h["bid"] == "10101010101"
-    assert h["tinb"] == "10101010101" and h["bpc"] == "1234567890"
+    assert h["tins"] == "14001234567" and h["tob"] == 2 and h["bid"] == "10101010103"
+    assert h["tinb"] == "10101010103" and h["bpc"] == "1234567890"
     assert h["tprdis"] == 120_000_000 and h["tvam"] == 10_000_000 and h["tbill"] == 130_000_000 == inv["amount"]
     assert h["setm"] == 2 and h["cap"] == 0 and h["insp"] == 130_000_000       # nothing paid yet
     assert tx.taxid_is_valid(h["taxid"]) and h["inno"] == h["taxid"][11:21]

@@ -25,6 +25,7 @@ from app.core.money import tax_on
 from app.services.tax_service import half_even_vat
 from app.services.moadian.settings import get_settings
 from app.services.moadian.taxid import generate_taxid, valid_memory_id
+from app.utils.ir_ids import valid_economic_code, valid_party_national_id
 
 TEHRAN = timezone(timedelta(hours=3, minutes=30))
 SENDABLE = ("issued", "partially_paid", "paid", "credited")
@@ -112,8 +113,12 @@ def build(db: Session, inv: Invoice, *, serial: int | None = None, shared: Share
     inty = 1 if (bid or tinb) else 2
     if inty == 2:
         b.warnings.append("The customer has no national id or economic code, so this goes as نوع دوم (type 2).")
-    elif tob is None:
+    elif tob is None or (bid and len(bid) not in (10, 11)):
         b.problems.append("The customer's national id must be 10 digits (person) or 11 digits (company).")
+    elif bid and not valid_party_national_id(bid):
+        b.problems.append("The customer's national id fails its check digit; re-check the number.")
+    if inty == 1 and tinb and not valid_economic_code(tinb):
+        b.problems.append("The customer's economic code is not valid; re-check the number.")
     if inty == 1 and bpc and len(bpc) != 10:
         b.problems.append("The customer's postal code must be 10 digits.")
     if inty == 1 and not bpc:

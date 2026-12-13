@@ -622,6 +622,8 @@ def _execute_create_entity(
     from app.services.ai_accountant.entity_create import EntityCreateError, create_entity
 
     payload_dict = dict(proposal.tool_input)
+    from app.api.entities import check_ir_ids     # an Iranian party's economic code (issue #3)
+    check_ir_ids(db, None, (payload_dict.get("details") or {}).get("economic_code"))
     try:
         res = create_entity(
             db,
@@ -684,6 +686,8 @@ def _execute_update_entity(
         entity = None
     if entity is None:
         raise HTTPException(status_code=404, detail="Entity no longer exists.")
+    from app.api.entities import check_ir_ids     # an Iranian party's economic code (issue #3)
+    check_ir_ids(db, None, (payload_dict.get("details") or {}).get("economic_code"))
 
     old_name, old_type = entity.name, entity.type
     new_name = (payload_dict.get("new_name") or "").strip() or None

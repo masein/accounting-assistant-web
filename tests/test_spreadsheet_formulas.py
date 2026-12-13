@@ -105,7 +105,7 @@ def test_party_names_in_the_ttms_workbook(client, db):
     from tests.test_admin_audit import _purge_company
     api, cid = _company(client, db, "ir", "IRR")
     try:
-        buyer = api.post("/entities", json={"type": "client", "name": EVIL, "national_id": "0012345678",
+        buyer = api.post("/entities", json={"type": "client", "name": EVIL, "national_id": "0012345679",
                                             "economic_code": "411111111111"}).json()
         r = api.post("/invoices", json={"number": "F-1", "kind": "sales", "status": "issued", "issue_date": "2026-07-01",
                                         "due_date": "2026-07-30", "amount": 5_000_000, "currency": "IRR",

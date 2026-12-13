@@ -23,10 +23,17 @@ TREATMENTS = ("standard", "zero_rated", "exempt", "reverse_charge")
 # The company's country (its reporting locale) → the jurisdiction of its seeded
 # rates, and the treatments its VAT law has where not all of them: Iran's VAT
 # has no reverse charge (#1).
-LOCALE_JURISDICTION = {"uk": "UK", "ir": "IR"}
+LOCALE_JURISDICTION = {"uk": "UK", "ir": "IR", "om": "OM"}
 JURISDICTION_TREATMENTS = {"IR": ("standard", "zero_rated", "exempt")}
 # how a message names them to the reader
-JURISDICTION_NAMES = {"UK": "the UK", "IR": "Iran"}
+JURISDICTION_NAMES = {"UK": "the UK", "IR": "Iran", "OM": "Oman"}
+# A company in these jurisdictions bills only its own country's tax codes, and
+# a code only on dates it is in force (#124; #1 is still open for UK and IR).
+OWN_CODES_ONLY = frozenset({"OM"})
+# Codes that carry their treatment: an Omani zero-rated or exempt supply is
+# one by its code, so it is not reported as a standard-rated supply at 0%.
+CODE_TREATMENTS = {"OM_VAT_ZERO": "zero_rated", "OM_VAT_ZERO_FOOD_2026": "zero_rated",
+                   "OM_VAT_EXEMPT": "exempt"}
 TREATMENT_NAMES = {"standard": "The standard rate", "zero_rated": "Zero rating",
                    "exempt": "Exemption", "reverse_charge": "Reverse charge"}
 
@@ -43,6 +50,13 @@ _SEED_RATES: list[tuple[str, str, str, float, str, str | None]] = [
     # 10% from 1 Farvardin 1403 (2024-03-20), the budget law's rate
     ("IR_VAT_STANDARD", "IR", "Iran VAT standard rate", 10.0, "2024-03-20", None),
     ("IR_VAT_ZERO", "IR", "Iran VAT zero rate", 0.0, "2015-03-21", None),
+    # Oman: VAT from 16 Apr 2021 (Royal Decree 121/2020). From 1 Oct 2026 zero
+    # rating extends to meat, fish, dairy, eggs, fresh produce, coffee, tea,
+    # spices and medicines: a code of its own, in force from that day only.
+    ("OM_VAT_STANDARD", "OM", "Oman VAT standard rate", 5.0, "2021-04-16", None),
+    ("OM_VAT_ZERO", "OM", "Oman VAT zero rate", 0.0, "2021-04-16", None),
+    ("OM_VAT_EXEMPT", "OM", "Oman VAT exempt supply", 0.0, "2021-04-16", None),
+    ("OM_VAT_ZERO_FOOD_2026", "OM", "Oman VAT zero rate: basic food and medicines", 0.0, "2026-10-01", None),
 ]
 
 
@@ -88,6 +102,13 @@ def tax_rate_for(db: Session, code: str, on_date: date) -> float | None:
         if r.effective_to is None or r.effective_to >= on_date:
             return float(r.rate)
     return None
+
+
+def code_jurisdiction(db: Session, code: str) -> str | None:
+    """The jurisdiction a tax code belongs to, or None for an unknown code."""
+    return db.execute(
+        select(TaxRate.jurisdiction).where(TaxRate.code == code).limit(1)
+    ).scalar_one_or_none()
 
 
 def rates_in_force(db: Session, jurisdiction: str, on_date: date) -> list[Decimal]:

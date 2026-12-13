@@ -397,8 +397,8 @@ def _build_invoice_items(
     and its treatment one that country has (#1); ``check_tax=False`` only for
     reading a stored template back."""
     from app.services.tax_rate_service import (
-        JURISDICTION_NAMES, JURISDICTION_TREATMENTS, LOCALE_JURISDICTION, TREATMENT_NAMES, TREATMENTS,
-        rates_in_force, tax_rate_for,
+        CODE_TREATMENTS, JURISDICTION_NAMES, JURISDICTION_TREATMENTS, LOCALE_JURISDICTION, OWN_CODES_ONLY,
+        TREATMENT_NAMES, TREATMENTS, code_jurisdiction, rates_in_force, tax_rate_for,
     )
 
     rows: list[InvoiceItem] = []
@@ -437,6 +437,17 @@ def _build_invoice_items(
             derived = tax_rate_for(db, tax_code, on_date)
             if derived is not None:
                 tax_rate = float(derived)
+            if juris in OWN_CODES_ONLY:
+                # another country's code, or one not yet in force (Oman's food
+                # zero rating starts 1 Oct 2026): refused, not billed at a guess
+                if code_jurisdiction(db, tax_code) != juris:
+                    raise HTTPException(status_code=422, detail=(
+                        f"Tax code {tax_code} doesn't belong to {JURISDICTION_NAMES[juris]}."))
+                if derived is None:
+                    raise HTTPException(status_code=422, detail=(
+                        f"Tax code {tax_code} isn't in force in {JURISDICTION_NAMES[juris]} on the invoice date."))
+        if tax_code in CODE_TREATMENTS:
+            treatment = CODE_TREATMENTS[tax_code]
         if juris and treatment not in JURISDICTION_TREATMENTS.get(juris, TREATMENTS):
             raise HTTPException(status_code=422, detail=(
                 f"{TREATMENT_NAMES[treatment]} doesn't apply in {JURISDICTION_NAMES[juris]}."))

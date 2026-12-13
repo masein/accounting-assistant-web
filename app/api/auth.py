@@ -420,7 +420,7 @@ def create_personal_account(db: Session, *, username: str, password: str, email:
             db,
             name=(display_name or "").strip() or username,
             locale=locale,
-            base_currency="GBP" if locale == "uk" else "IRR",
+            base_currency="",                    # the locale's (company_service.LOCALE_CURRENCIES)
             username=username,
             password=password,
             kind="personal",

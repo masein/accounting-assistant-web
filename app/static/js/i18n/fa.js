@@ -188,6 +188,7 @@ window.I18N_PACKS.fa = Object.assign({
         fldPostalCode: 'کد پستی',
         cpBankAccountNo: 'شماره حساب',
         cpIban: 'شماره شبا',
+        cpIbanOm: 'آیبان',
         equityNav: 'سهامداران',
         equityTitle: 'سهامداران و حقوق مالکانه',
         equitySubtitle: 'جدول سهام، آورده، سود سهام، افزایش سرمایه و حساب جاری سهامداران.',
@@ -2045,6 +2046,7 @@ window.I18N_PACKS.fa = Object.assign({
         prodDetailTitle: 'جزئیات کالا',
         companiesLocaleUk: 'بریتانیا (GBP)',
         companiesLocaleIr: 'ایران (IRR)',
+        companiesLocaleOm: 'عمان (OMR)',
         companiesLocaleDefault: 'پیش‌فرض',
         xiPickFile: 'ابتدا یک فایل اکسل انتخاب کنید.',
         xiUploading: 'در حال بارگذاری و خواندن فایل…',
@@ -2655,6 +2657,7 @@ window.I18N_PACKS.fa = Object.assign({
         placeholderFilterByName: 'فیلتر بر اساس نام',
         // تنظیمات منطقه و تقویم
         localeUkOption: 'بریتانیا — استاندارد FRS 102 بخش ۱A',
+        localeOmOption: 'عمان (به سبک IFRS)',
         demoSectionTitle: 'بازنشانی و بارگذاری دادهٔ نمایشی کشور',
         demoSectionDesc: 'پایگاه داده پاک می‌شود، کدینگ حساب‌های همان کشور ساخته می‌شود و حدود ۲۵ سند در دو سال مالی (سال گذشته و سال جاری) ثبت می‌شود تا صورت‌های مالی اعداد واقعی‌نما داشته باشند. با این کار تراکنش‌های موجود حذف می‌شوند.',
         btnResetDemoIr: 'بازنشانی و بارگذاری دادهٔ نمایشی ایران',

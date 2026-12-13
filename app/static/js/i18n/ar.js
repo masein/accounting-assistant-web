@@ -188,6 +188,7 @@ window.I18N_PACKS.ar = Object.assign({
         fldPostalCode: 'الرمز البريدي',
         cpBankAccountNo: 'رقم الحساب البنكي',
         cpIban: 'آيبان / شبا',
+        cpIbanOm: 'آيبان',
         equityNav: 'المساهمون',
         equityTitle: 'المساهمون وحقوق الملكية',
         equitySubtitle: 'جدول الملكية، المساهمات، الأرباح، زيادة رأس المال والحسابات الجارية للمساهمين.',
@@ -2001,6 +2002,7 @@ window.I18N_PACKS.ar = Object.assign({
         prodDetailTitle: 'تفاصيل المنتج',
         companiesLocaleUk: 'المملكة المتحدة (GBP)',
         companiesLocaleIr: 'إيران (IRR)',
+        companiesLocaleOm: 'عُمان (OMR)',
         companiesLocaleDefault: 'افتراضي',
         xiPickFile: 'اختر ملف Excel أولاً.',
         xiUploading: 'جارٍ رفع الملف وقراءته…',
@@ -2452,6 +2454,7 @@ window.I18N_PACKS.ar = Object.assign({
         loading: 'جارٍ التحميل…',
         // إعدادات اللغة والتقويم
         localeUkOption: 'المملكة المتحدة — FRS 102 القسم 1A',
+        localeOmOption: 'عُمان (على نمط المعايير الدولية IFRS)',
         demoSectionTitle: 'إعادة الضبط وتحميل بيانات العرض حسب اللغة',
         demoSectionDesc: 'تُمحى قاعدة البيانات، ويُنشَأ دليل الحسابات الإقليمي، وتُسجَّل ~25 قيدًا تمتد على سنتين ماليتين (السابقة والحالية) لتحتوي القوائم المالية على أرقام واقعية. يحذف ذلك المعاملات الحالية.',
         btnResetDemoIr: 'إعادة الضبط وتحميل عرض إيران',

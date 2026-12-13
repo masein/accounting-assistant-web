@@ -796,8 +796,9 @@ def _currency_names() -> dict:
 _CURRENCY_NAMES = _currency_names()
 
 # the company's country and VAT treatments in a tax message (#1)
-_VAT_COUNTRY = {"fa": {"the UK": "بریتانیا", "Iran": "ایران"}, "es": {"the UK": "el Reino Unido", "Iran": "Irán"},
-                "ar": {"the UK": "المملكة المتحدة", "Iran": "إيران"}}
+_VAT_COUNTRY = {"fa": {"the UK": "بریتانیا", "Iran": "ایران", "Oman": "عمان"},
+                "es": {"the UK": "el Reino Unido", "Iran": "Irán", "Oman": "Omán"},
+                "ar": {"the UK": "المملكة المتحدة", "Iran": "إيران", "Oman": "عُمان"}}
 _VAT_TREATMENT = {
     "fa": {"The standard rate": "نرخ استاندارد", "Zero rating": "نرخ صفر", "Exemption": "معافیت",
            "Reverse charge": "معکوس (reverse charge)"},
@@ -1346,18 +1347,36 @@ PATTERNS: list[_Pattern] = [
     _Pattern(r"^Net cash decreased by (?P<n>\S+)\.$",
              {"fa": "وجه نقد خالص {n} کاهش یافت.", "es": "El efectivo neto disminuyó en {n}.", "ar": "انخفض صافي النقد بمقدار {n}."}),
     # a VAT rate or treatment the company's country doesn't have (#1)
-    _Pattern(r"^VAT rate (?P<rate>\S+)% isn't valid in (?P<juris>the UK|Iran) on the invoice date\. Valid rates \(%\): (?P<valid>[0-9., ]+)\.$",
+    _Pattern(r"^VAT rate (?P<rate>\S+)% isn't valid in (?P<juris>the UK|Iran|Oman) on the invoice date\. Valid rates \(%\): (?P<valid>[0-9., ]+)\.$",
              {"fa": "نرخ مالیات بر ارزش افزوده {rate}٪ در تاریخ فاکتور در {juris} معتبر نیست. نرخ‌های معتبر (٪): {valid}.",
               "es": "El tipo de IVA del {rate} % no es válido en {juris} en la fecha de la factura. Tipos válidos (%): {valid}.",
               "ar": "نسبة ضريبة القيمة المضافة {rate}٪ غير صالحة في {juris} في تاريخ الفاتورة. النسب الصالحة (٪): {valid}."},
              values={"juris": _VAT_COUNTRY},
              example="VAT rate 15% isn't valid in the UK on the invoice date. Valid rates (%): 20, 5, 0."),
-    _Pattern(r"^(?P<treatment>The standard rate|Zero rating|Exemption|Reverse charge) doesn't apply in (?P<juris>the UK|Iran)\.$",
+    _Pattern(r"^(?P<treatment>The standard rate|Zero rating|Exemption|Reverse charge) doesn't apply in (?P<juris>the UK|Iran|Oman)\.$",
              {"fa": "رفتار مالیاتی «{treatment}» در {juris} کاربرد ندارد.",
               "es": "El tratamiento de IVA «{treatment}» no se aplica en {juris}.",
               "ar": "المعاملة الضريبية «{treatment}» لا تنطبق في {juris}."},
              values={"juris": _VAT_COUNTRY, "treatment": _VAT_TREATMENT},
              example="Reverse charge doesn't apply in Iran."),
+    # an Omani company bills Oman's codes only, each while in force (#124)
+    _Pattern(r"^Tax code (?P<code>\S+) doesn't belong to (?P<juris>the UK|Iran|Oman)\.$",
+             {"fa": "کد مالیاتی {code} متعلق به {juris} نیست.",
+              "es": "El código de impuesto {code} no pertenece a {juris}.",
+              "ar": "رمز الضريبة {code} لا يخص {juris}."},
+             values={"juris": _VAT_COUNTRY},
+             example="Tax code UK_VAT_ZERO doesn't belong to Oman."),
+    _Pattern(r"^Tax code (?P<code>\S+) isn't in force in (?P<juris>the UK|Iran|Oman) on the invoice date\.$",
+             {"fa": "کد مالیاتی {code} در تاریخ فاکتور در {juris} اجرایی نیست.",
+              "es": "El código de impuesto {code} no está en vigor en {juris} en la fecha de la factura.",
+              "ar": "رمز الضريبة {code} غير سارٍ في {juris} في تاريخ الفاتورة."},
+             values={"juris": _VAT_COUNTRY},
+             example="Tax code OM_VAT_ZERO_FOOD_2026 isn't in force in Oman on the invoice date."),
+    _Pattern(r"^The VAT number must be OM followed by 10 digits, e\.g\. (?P<eg>OM[0-9]{10})\.$",
+             {"fa": "شماره مالیات بر ارزش افزوده باید OM و پس از آن ۱۰ رقم باشد، مانند {eg}.",
+              "es": "El número de IVA debe ser OM seguido de 10 dígitos, p. ej. {eg}.",
+              "ar": "يجب أن يكون الرقم الضريبي OM متبوعًا بـ 10 أرقام، مثل {eg}."},
+             example="The VAT number must be OM followed by 10 digits, e.g. OM1100000300."),
 ]
 
 

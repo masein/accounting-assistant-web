@@ -1158,6 +1158,52 @@ def _gregorian_dates(value, key: str = ""):
     return value
 
 
+# The month a question asks about is read from the user's words on the server (#65): "sales invoices in October
+# 2026" came to list_invoices as {} (every open invoice, sales and purchases mixed) and "VAT for last month" to
+# get_tax_summary as the whole quarter. Dates the model chose itself always stand: a week inside the month, "since
+# October" (Oct 1 to today) or anything else. "How many sales invoices in October" means all of them, paid ones
+# too, but no drafts, voided or canceled ones, unless the model set open_only or the message asks for unpaid ones.
+_SALES_WORDS = "sale sales sold مبيعات المبيعات فروش"
+_PURCHASE_WORDS = "purchase purchases bills supplier suppliers مشتريات المشتريات خرید"   # not "bill": a name too
+_DUE_WORDS = "due overdue سررسید"          # list_invoices' dates are issue dates: "invoices due in October" is not one
+# "unpaid sales invoices in October": the tool's own default (open ones only) stands.
+_UNPAID_WORDS = ("unpaid open outstanding owe owes owed owing balance balances "
+                 "غير مدفوعة مفتوحة مستحقة المستحقة مستحق متاخرة رصيد "
+                 "نشده پرداخت‌نشده باز مانده بدهی بدهکار معوق")
+
+
+def _asked_period(name: str, tool_input: dict, message: str | None, today: _date_cls, db) -> dict:
+    """list_invoices/get_tax_summary with the dates of the month asked about, when the model sent no dates or
+    exactly the current quarter (Gregorian or Jalali season, start to end): the VAT period it falls back to."""
+    if name not in ("list_invoices", "get_tax_summary") or not isinstance(tool_input, dict):
+        return tool_input
+    from app.services.calendar_periods import (
+        GREGORIAN, JALALI, company_calendar, key_bounds, quarter_bounds, quarter_key)
+    from .date_resolver import asked_month, words_of
+    words = set(words_of(message))
+    if name == "list_invoices" and words & set(words_of(_DUE_WORDS)):
+        return tool_input
+    cal = company_calendar(db)
+    key = asked_month(message, today, cal)
+    if not key:
+        return tool_input
+    sent = _gregorian_dates({k: tool_input.get(k) for k in ("from_date", "to_date")})
+    sent = tuple(str(sent[k]) if sent[k] else None for k in ("from_date", "to_date"))
+    quarters = {tuple(d.isoformat() for d in quarter_bounds(quarter_key(today, c))) for c in (GREGORIAN, JALALI)}
+    if sent != (None, None) and sent not in quarters:
+        return tool_input
+    first, last = key_bounds(key)
+    out = dict(tool_input, from_date=first.isoformat(), to_date=last.isoformat())
+    if name == "list_invoices" and "open_only" not in tool_input and not words & set(words_of(_UNPAID_WORDS)):
+        out.update(open_only=False, issued_only=True)                   # paid or not; no drafts, voided, canceled
+    if name == "list_invoices" and not out.get("kind"):
+        words -= set(words_of(str(out.get("party") or "")))                # "Sales Ltd" is a customer
+        sales, purchases = (bool(words & set(words_of(w))) for w in (_SALES_WORDS, _PURCHASE_WORDS))
+        if sales != purchases:
+            out["kind"] = "sales" if sales else "purchase"
+    return out
+
+
 _ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -2037,6 +2083,7 @@ async def run_chat_turn(
                     (f"Added: {', '.join(added)}. Use them now." if added else
                      "Nothing new added." if asked else "Nothing added.") + not_here)))
                 continue
+            call.input = _asked_period(call.name, call.input, user_message, today, db)
             log_entry = {"tool_use_id": call.id, "name": call.name, "input": call.input}
             tool_call_log.append(log_entry)
             tool = reg.get(call.name)

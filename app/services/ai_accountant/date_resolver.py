@@ -22,7 +22,10 @@ date is authoritative there.
 from __future__ import annotations
 
 import re
+from calendar import month_abbr as _EN_ABBR, month_name as _EN_NAMES
 from datetime import date, timedelta
+
+from app.services.calendar_periods import GREGORIAN_MONTHS_AR, GREGORIAN_MONTHS_FA, month_key, previous_month_key
 
 # Persian/Arabic-Indic digits → ASCII, so "۳ روز پیش" / "٣ أيام" parse.
 _DIGIT_TABLE = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -281,3 +284,87 @@ def resolve_entry_date(
     # No date stated at all → today (don't trust the model's guess). The same
     # branch re-anchors a model date that drifted >1 year off with no basis.
     return today
+
+
+# --- the one month a question asks about (#65) --------------------------------------------------------------------
+# "How many sales invoices in October 2026?" came to list_invoices as {} and "VAT for last month" to get_tax_summary
+# as the quarter. Only the clear cases count: a month with its year, last month, this month, and nothing else in
+# the message that names a period. The orchestrator uses the answer only where the model sent no dates of its own.
+_EDGES = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~؟،؛«»“”"
+_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ي": "ی", "ى": "ی", "ك": "ک"})
+
+
+def words_of(text: str | None) -> list[str]:
+    """Lower-case words, ASCII digits, no punctuation or "'s" around them, one spelling of alef/yeh/kaf."""
+    out = (w.translate(_DIGIT_TABLE).lower().strip(_EDGES).removesuffix("'s").removesuffix("’s").translate(_FOLD)
+           for w in (text or "").split())
+    return [w for w in out if w]
+
+
+def _keys(*phrases: str) -> set[tuple[str, ...]]:
+    return {tuple(words_of(p)) for p in phrases}
+
+
+_MONTH_NAMES = {tuple(words_of(n)): i % 12 + 1 for i, n in enumerate((
+    *_EN_NAMES[1:], *_EN_ABBR[1:], *GREGORIAN_MONTHS_AR, *GREGORIAN_MONTHS_FA,
+    "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول",  # Levantine
+    "تشرين الثاني", "كانون الأول"))} | {("sept",): 9}
+_NEEDS_A_YEAR = _keys("may", "mar", "jan", "jun", "sept", "sep", "dec", "آب", "مه")   # "may I", «آب» water
+_LAST_MONTH = _keys("last month", "last mnth", "previous month", "الشهر الماضي", "الشهر السابق", "الشهر الفائت",
+                    "ماه گذشته", "ماه قبل", "ماه پیش")
+_THIS_MONTH = _keys("this month", "this mnth", "هذا الشهر", "الشهر الحالي", "این ماه")
+# Any of these anywhere else in the message: a range, part of the month or another period, not the month itself.
+_OTHER_PERIOD = set(words_of(
+    "from since until till through thru between before after start started starting beginning begin end ending "
+    "now today date days week weeks weekly fortnight half h1 h2 total totals overall cumulative excluding exclude "
+    "except quarter quarters quarterly q1 q2 q3 q4 year years yearly annual ytd vs versus compare compared "
+    "منذ حتى الى بين قبل قبله قبلها بعد بداية بدایة اول نهاية اخر الان اليوم اسبوع الاسبوع نصف اجمالي الاجمالي مجموع "
+    "باستثناء عدا ماعدا ربع الربع فصل الفصل سنة السنة عام العام مقارنة "
+    "از تا بین قبلش پیشش بعد پس ابتدای اول شروع پایان اخر انتهای الان امروز هفته نیمه نیم مجموع جمع کل جز بجز "
+    "فصل سه‌ماهه سال امسال مقایسه"))
+_COUNTS = set(words_of("two three four five six few several couple دو سه چهار پنج شش چند"))   # «دو ماه پیش»
+
+
+def _bare(word: str) -> str:
+    """«والأسبوع» → «اسبوع»: Arabic «و»/«ب»/«ل» and «ال» glued to a word."""
+    for p in ("وال", "بال", "لل", "ال", "و", "ب", "ل"):
+        if word.startswith(p) and len(word) - len(p) >= 3:
+            return word[len(p):]
+    return word
+
+
+def asked_month(message: str | None, today: date, cal: str) -> str | None:
+    """"2026-10" for the one month the message asks about: a month with its year ("October 2026", «أكتوبر ٢٠٢٦»,
+    «اکتبر ۲۰۲۶») or last/this month in the company calendar ``cal``. None for anything else: no month, a month
+    without its year, two months or a second year, a day or count next to it ("3 October 2026", «دو ماه پیش»),
+    "the last month" (maybe 30 days), or a word for a range, part of a month or another period anywhere."""
+    words = words_of(message)
+    found, rest, i = set(), [], 0
+    while i < len(words):
+        pair = tuple(words[i:i + 2])
+        name = next((n for n in (pair, (words[i],), (_bare(words[i]),)) if n in _MONTH_NAMES), None)
+        year = words[i + len(name)] if name and i + len(name) < len(words) else ""
+        if pair in _LAST_MONTH or pair in _THIS_MONTH:
+            if i and words[i - 1] == "the" and pair[0] == "last":
+                return None
+            found.add(previous_month_key(today, cal) if pair in _LAST_MONTH else month_key(today, cal))
+            end = i + 2
+        elif name and year.isdigit() and 1700 <= int(year) <= 2999:
+            found.add(f"{year}-{_MONTH_NAMES[name]:02d}")
+            end = i + len(name) + 1
+        elif name and name not in _NEEDS_A_YEAR:
+            return None                                             # "October" alone: not ours to decide
+        else:
+            rest.append(words[i])
+            i += 2 if pair == ("چند", "تا") else 1                 # «چند تا»: how many, not «تا» until
+            continue
+        j = i - 1
+        while j >= 0 and words[j] in ("of", "the"):
+            j -= 1
+        if j >= 0 and (words[j][:1].isdigit() or words[j] in _COUNTS):
+            return None                                             # "3rd of October 2026", «۲ ماه پیش»
+        i = end
+    if len(found) != 1 or any(w in _OTHER_PERIOD or _bare(w) in _OTHER_PERIOD or
+                              (w.isdigit() and len(w) == 4) for w in rest):
+        return None
+    return found.pop()

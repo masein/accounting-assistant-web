@@ -3,6 +3,7 @@
 - "default" — the generic IFRS-style layout (existing behavior).
 - "ir" — the Iranian standard template (صورت سود و زیان, صورت وضعیت مالی, ...).
 - "uk" — UK FRS 102 Section 1A (Companies Act 2006 formats).
+- "om" — an Omani company: the default layout, Oman's VAT codes (#124).
 
 Stored in AppSetting under the `reporting_locale` key.
 """
@@ -18,13 +19,13 @@ from app.models.app_setting import AppSetting
 
 REPORTING_LOCALE_KEY = "reporting_locale"
 DEFAULT_LOCALE = "default"
-SUPPORTED_LOCALES = frozenset({"default", "ir", "uk"})
+SUPPORTED_LOCALES = frozenset({"default", "ir", "uk", "om"})
 
 # The book's own clock: "today" for an entry is the day where the company is, not the server's (UTC)
 # day — an Iranian entry said at 00:45 Tehran time otherwise lands on the previous day, Jalali month or
-# VAT season (#13). Omani and Emirati books have no locale of their own ("default"), so their country is
-# read from the base currency; a book with neither keeps the server's date.
-LOCALE_TIMEZONES = {"ir": "Asia/Tehran", "uk": "Europe/London"}
+# VAT season (#13). Emirati books (and Omani ones made before the "om" locale) have no locale of their
+# own ("default"), so their country is read from the base currency; a book with neither keeps the server's date.
+LOCALE_TIMEZONES = {"ir": "Asia/Tehran", "uk": "Europe/London", "om": "Asia/Muscat"}
 CURRENCY_TIMEZONES = {"OMR": "Asia/Muscat", "AED": "Asia/Dubai", "GBP": "Europe/London"}
 
 DISPLAY_CALENDAR_KEY = "display_calendar"

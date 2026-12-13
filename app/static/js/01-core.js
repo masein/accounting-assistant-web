@@ -450,7 +450,7 @@
     // it — tax codes, tax panels, payroll rules — is all an Iranian or a UK
     // company sees, not the other country's
     let companyLocale = '';
-    function ownJurisdiction() { return companyLocale === 'ir' ? 'IR' : companyLocale === 'uk' ? 'UK' : ''; }
+    function ownJurisdiction() { return ({ ir: 'IR', uk: 'UK', om: 'OM' })[companyLocale] || ''; }
     // Which roles may SEE each page (nav + client-side gate). The server still
     // enforces — this is cosmetic. Keep in sync with app/core/permissions.py.
     const PAGE_ROLES = {

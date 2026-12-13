@@ -15,7 +15,9 @@ from app.db.tenant import tenant_bypass, use_company
 from app.models.company import Company
 from app.models.user import User
 
-SUPPORTED_LOCALES = {"uk", "ir", "default"}
+SUPPORTED_LOCALES = {"uk", "ir", "om", "default"}
+# a company's base currency when none is given
+LOCALE_CURRENCIES = {"uk": "GBP", "om": "OMR"}
 SUPPORTED_KINDS = {"business", "personal"}
 
 
@@ -69,7 +71,7 @@ def provision_company(
     name = (name or "").strip()
     username = (username or "").strip()
     locale = (locale or "default").strip().lower()
-    base_currency = (base_currency or "").strip().upper() or "IRR"
+    base_currency = (base_currency or "").strip().upper() or LOCALE_CURRENCIES.get(locale, "IRR")
     kind = (kind or "business").strip().lower()
     if not name:
         raise ValueError("Company name is required")

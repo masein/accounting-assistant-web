@@ -43,7 +43,7 @@ def company_currency(db: Session) -> str:
 
 def standard_vat_code(db: Session) -> str | None:
     loc = (get_reporting_locale(db) or "").strip().lower()
-    return {"uk": "UK_VAT_STANDARD", "ir": "IR_VAT_STANDARD"}.get(loc)
+    return {"uk": "UK_VAT_STANDARD", "ir": "IR_VAT_STANDARD", "om": "OM_VAT_STANDARD"}.get(loc)
 
 
 # ---------------------------------------------------------------------------

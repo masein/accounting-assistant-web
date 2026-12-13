@@ -15,12 +15,15 @@
       try {
         const res = await fetch(API + '/reports/tax-rates');
         if (!res.ok) return;
-        // The other country's rates stay out of an Iranian or a UK company's
-        // lists (an Iranian invoice offered UK_VAT_STANDARD); a jurisdiction
-        // the company added itself still shows.
+        // The other countries' rates stay out of an Iranian, a UK or an Omani
+        // company's lists (an Iranian invoice offered UK_VAT_STANDARD); a
+        // jurisdiction the company added itself still shows.
         const own = ownJurisdiction();
-        const other = own === 'IR' ? 'UK' : own === 'UK' ? 'IR' : null;
-        const rates = (await res.json()).filter(r => !other || String(r.jurisdiction || '').toUpperCase() !== other);
+        const seeded = ['IR', 'UK', 'OM'];
+        const rates = (await res.json()).filter(r => {
+          const j = String(r.jurisdiction || '').toUpperCase();
+          return !own || j === own || !seeded.includes(j);
+        });
         _taxRateCodes = [...new Set(rates.map(r => r.code))];
         const trCode = document.getElementById('tr-code'), trJuris = document.getElementById('tr-juris');
         if (trCode && own) trCode.placeholder = own + '_VAT_STANDARD';

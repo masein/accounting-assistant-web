@@ -190,6 +190,7 @@
         fldPostalCode: 'Postal code',
         cpBankAccountNo: 'Bank account no.',
         cpIban: 'IBAN / شبا',
+        cpIbanOm: 'IBAN',
         equityNav: 'Shareholders',
         equityTitle: 'Shareholders & Equity',
         equitySubtitle: 'Cap table, contributions, dividends, capital increases and shareholder current accounts.',
@@ -2050,6 +2051,7 @@
         prodDetailTitle: 'Product detail',
         companiesLocaleUk: 'UK (GBP)',
         companiesLocaleIr: 'Iran (IRR)',
+        companiesLocaleOm: 'Oman (OMR)',
         companiesLocaleDefault: 'Default',
         xiPickFile: 'Choose an Excel file first.',
         xiUploading: 'Uploading and reading the file…',
@@ -2660,6 +2662,7 @@
         placeholderFilterByName: 'Filter by name',
         // Locale / calendar settings
         localeUkOption: 'UK FRS 102 Section 1A',
+        localeOmOption: 'Oman (IFRS-style)',
         demoSectionTitle: 'Reset and load locale demo data',
         demoSectionDesc: "Wipes the database, seeds the locale's chart of accounts, and posts ~25 journal entries spanning the prior and current fiscal year so the financial statements have realistic numbers. This deletes existing transactions.",
         btnResetDemoIr: 'Reset & load Iran demo',
@@ -3462,6 +3465,7 @@
       setOption('reporting-locale-select', 'default', 'localeDefaultOption');
       setOption('reporting-locale-select', 'ir', 'localeIrOption');
       setOption('reporting-locale-select', 'uk', 'localeUkOption');
+      setOption('reporting-locale-select', 'om', 'localeOmOption');
       setText('reporting-locale-save-btn', 'btnSaveLocale');
       setLabel('display-calendar-select', 'displayCalendarLabel');
       setOption('display-calendar-select', 'gregorian', 'calendarGregorian');

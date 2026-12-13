@@ -602,6 +602,8 @@
     .mini-table td.date-cell { white-space: nowrap; }
     /* Iran-only columns (the Moadian goods/service id) — rows are added later, so CSS, not a one-time hide */
     body[data-locale="uk"] .ir-col { display: none; }
+    /* An Omani company sees none of Iran's fields: Moadian columns, economic code, national ID, province, Sayad (#124) */
+    body[data-locale="om"] .ir-col, body[data-locale="om"] .not-om { display: none; }
     #inv-items-table .il-code, #inv-items-table .il-treat { width: 100%; }
     .ccy-badge {
       display: inline-block;

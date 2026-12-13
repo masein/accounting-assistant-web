@@ -297,6 +297,7 @@ window.I18N_PACKS.es = Object.assign({
         supportYou: "Tú",
         supportAttached: "{n} archivo(s) adjunto(s)",
         supportTooLarge: "Ese archivo supera los 20 MB.",
+        supportFormats: "Adjunta o arrastra una imagen PNG, JPEG o WebP, o un PDF (20 MB como máximo)",
         supportFailed: "No se pudo enviar — inténtalo de nuevo.",
         notifyReadAll: "Marcar todo leído",
         notifyEmpty: "Estás al día.",

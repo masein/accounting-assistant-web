@@ -302,6 +302,7 @@
         supportYou: "You",
         supportAttached: "{n} file(s) attached",
         supportTooLarge: "That file is over 20 MB.",
+        supportFormats: "Attach or drop a PNG, JPEG or WebP picture, or a PDF (20 MB at most)",
         supportFailed: "Couldn't send it — try again.",
         notifyReadAll: "Mark all read",
         notifyEmpty: "You're all caught up.",

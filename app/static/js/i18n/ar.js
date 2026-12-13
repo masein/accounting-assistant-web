@@ -297,6 +297,7 @@ window.I18N_PACKS.ar = Object.assign({
         supportYou: "أنت",
         supportAttached: "أُرفق {n} ملف",
         supportTooLarge: "هذا الملف أكبر من 20 ميغابايت.",
+        supportFormats: "أرفق أو اسحب وأفلت صورة PNG أو JPEG أو WebP أو ملف PDF (20 ميغابايت كحد أقصى)",
         supportFailed: "تعذر الإرسال — حاول مرة أخرى.",
         notifyReadAll: "تحديد الكل كمقروء",
         notifyEmpty: "لا إشعارات جديدة.",

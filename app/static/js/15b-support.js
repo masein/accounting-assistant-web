@@ -150,10 +150,11 @@
       document.getElementById('support-close').addEventListener('click', closePanel);
       if (backdrop) backdrop.addEventListener('click', closePanel);
       document.getElementById('support-attach').addEventListener('click', () => fileInput.click());
-      fileInput.addEventListener('change', async () => {
-        const f = fileInput.files && fileInput.files[0];
-        fileInput.value = '';
+      // what the desk takes (the server's _SUPPORT_TYPES, app/api/support.py): pictures and PDFs, said in the hint
+      const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+      async function attachFile(f) {
         if (!f) return;
+        if (!TYPES.includes(f.type) && !/\.(png|jpe?g|webp|pdf)$/i.test(f.name || '')) { showAlert(t('supportFormats'), true); return; }
         if (f.size > 20 * 1024 * 1024) { showAlert(t('supportTooLarge'), true); return; }
         const fd = new FormData();
         fd.append('file', f, f.name);
@@ -162,6 +163,24 @@
         if (!res || !res.ok) { showAlert((body && typeof body.detail === 'string' && body.detail) || t('supportFailed'), true); return; }
         attached.push(body);
         drawFiles();
+      }
+      fileInput.addEventListener('change', async () => {
+        const f = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        await attachFile(f);
+      });
+      // a file dropped on the panel is attached the same way (as in the AI chat, 15-ai-chat.js)
+      ['dragenter', 'dragover'].forEach((n) => panel.addEventListener(n, (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+        e.preventDefault();  // without it the browser opens the file instead of dropping it here
+        e.dataTransfer.dropEffect = 'copy';
+      }));
+      panel.addEventListener('drop', async (e) => {
+        const dropped = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+        if (!dropped.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        for (const f of dropped) await attachFile(f);
       });
       // a screenshot pasted into the box is attached the same way
       input.addEventListener('paste', (e) => {

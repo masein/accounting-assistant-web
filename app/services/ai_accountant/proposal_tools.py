@@ -1300,6 +1300,18 @@ class ProposeCreateEntityInput(BaseModel):
     sort_code: str | None = Field(None, max_length=16)
 
 
+def _refuse_bad_ir_ids(db, economic_code: str | None) -> None:
+    """An Iranian party's economic code is checked before the card is shown,
+    as the Parties page does (issue #3); confirming re-checks it."""
+    from fastapi import HTTPException
+
+    from app.api.entities import check_ir_ids
+    try:
+        check_ir_ids(db, None, economic_code)
+    except HTTPException as e:
+        raise ToolError(str(e.detail), code="invalid_economic_code") from e
+
+
 class ProposeCreateEntity(BaseTool):
     name = "propose_create_entity"
     category = "proposal"
@@ -1320,6 +1332,7 @@ class ProposeCreateEntity(BaseTool):
             clean = _validate_name(args.name)
         except EntityCreateError as e:
             raise ToolError(str(e), code="invalid_entity_name") from e
+        _refuse_bad_ir_ids(ctx.db, args.economic_code)
         # Deterministic type: a freelancer/contractor named in the message is a
         # supplier even if the model said "employee".
         etype = classify_entity_type(args.type, text=(ctx.user_message or ""))
@@ -1515,6 +1528,7 @@ class ProposeUpdateEntity(BaseTool):
     async def run(self, ctx: ToolContext, args: ProposeUpdateEntityInput) -> dict[str, Any]:
         from app.models.entity import Entity
 
+        _refuse_bad_ir_ids(ctx.db, args.economic_code)
         entity = None
         if args.entity_id:
             try:

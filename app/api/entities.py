@@ -21,6 +21,7 @@ from app.schemas.entity import (
     EntityUpdate,
 )
 
+from app.utils.ir_ids import valid_economic_code, valid_party_national_id
 from app.utils.text import fold_fa, fold_sql  # noqa: E402
 
 router = APIRouter(prefix="/entities", tags=["entities"])
@@ -117,6 +118,26 @@ def resolve_entities(
 VALID_ENTITY_TYPES = ("client", "bank", "employee", "supplier", "shareholder")
 
 
+def check_ir_ids(db: Session, national_id: str | None, economic_code: str | None) -> None:
+    """An Iranian company's party ids are checked here (422), not by the tax
+    organisation when the invoice is sent (issue #3). Other countries use
+    these fields for their own ids, so only an IR company is checked. The
+    assistant's party cards come here too (app/services/ai_accountant)."""
+    nid = (national_id or "").strip()
+    econ = (economic_code or "").strip()
+    if not (nid or econ):
+        return
+    from app.services.locale_service import get_reporting_locale
+    if (get_reporting_locale(db) or "").lower() != "ir":
+        return
+    if nid and not valid_party_national_id(nid):
+        raise HTTPException(status_code=422, detail="The national id is not valid: a person's national code has "
+                            "10 digits and a company's national id 11, with a matching check digit.")
+    if econ and not valid_economic_code(econ):
+        raise HTTPException(status_code=422, detail="The economic code is not valid: a company's is its 11-digit "
+                            "national id, a person's a 10-digit national code or a 12- or 14-digit code.")
+
+
 @router.post("", response_model=EntityRead, status_code=201)
 def create_entity(
     payload: EntityCreate,
@@ -128,6 +149,7 @@ def create_entity(
     typ = payload.type.strip().lower()
     if typ not in VALID_ENTITY_TYPES:
         raise HTTPException(status_code=400, detail="Invalid entity type")
+    check_ir_ids(db, payload.national_id, payload.economic_code)
     code = payload.code.strip() if payload.code else None
     if not payload.allow_duplicate:
         twin = db.execute(
@@ -319,6 +341,7 @@ def update_entity(
     entity = db.get(Entity, entity_id)
     if not entity:
         raise HTTPException(status_code=404, detail="Entity not found")
+    check_ir_ids(db, payload.national_id, payload.economic_code)
     if payload.type is not None:
         typ = payload.type.strip().lower()
         if typ not in VALID_ENTITY_TYPES:

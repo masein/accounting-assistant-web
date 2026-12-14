@@ -4,6 +4,7 @@ details, footer). Logos/stamps are stored tenant-scoped and embedded into PDFs
 server-side, never served from the public /uploads mount."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -20,6 +21,10 @@ from app.models.company_profile import DEFAULT_BRAND_COLOR, CompanyProfile
 from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/admin/company-profile", tags=["company-profile"])
+
+# A company's own VAT number, by its country: Oman's VATIN is OM + 10 digits,
+# with no published check digit (#124).
+VAT_NUMBER_FORMATS = {"om": (re.compile(r"OM\d{10}"), "OM followed by 10 digits, e.g. OM1100000300")}
 
 UPLOADS_DIR = Path(__file__).resolve().parents[1] / "uploads"
 _ALLOWED_IMG = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}
@@ -138,8 +143,16 @@ def get_logo(db: Session = Depends(get_db), _=Depends(get_current_user)) -> File
 
 @router.put("")
 def put_profile(payload: CompanyProfilePut, db: Session = Depends(get_db), _=Depends(require_admin)) -> dict:
-    profile = _get_or_create(db)
     data = payload.model_dump(exclude_unset=True)
+    if (data.get("tax_id") or "").strip():
+        from app.services.locale_service import get_reporting_locale
+        fmt = VAT_NUMBER_FORMATS.get(get_reporting_locale(db))
+        if fmt:
+            vatin = re.sub(r"\s+", "", data["tax_id"]).upper()
+            if not fmt[0].fullmatch(vatin):
+                raise HTTPException(status_code=422, detail=f"The VAT number must be {fmt[1]}.")
+            data["tax_id"] = vatin
+    profile = _get_or_create(db)
     before = {f: getattr(profile, f) for f in _FIELDS}
     for f in _FIELDS:
         if f in data:

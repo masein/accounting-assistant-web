@@ -217,6 +217,8 @@ def migration_pending_resolve(
                 detail={"message": "Unknown fields", "fields": bad,
                         "allowed": sorted(allowed)},
             )
+        from app.api.entities import check_ir_ids     # an Iranian party's economic code (issue #3)
+        check_ir_ids(db, None, fields.get("economic_code"))
         _apply_details(entity, fields, only_blank=False)
         db.flush()
     missing = mig.missing_entity_fields(entity) if entity is not None else []

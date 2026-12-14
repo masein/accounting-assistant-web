@@ -643,6 +643,19 @@ EXACT: dict[str, dict[str, str]] = {
     "Add the company's economic code (شماره اقتصادی) or national id to the company profile.": {"fa": 'کد اقتصادی یا شناسه ملی شرکت را در مشخصات شرکت وارد کنید.', "es": 'Añade el código económico (شماره اقتصادی) o el identificador nacional en el perfil de la empresa.', "ar": 'أضف الرمز الاقتصادي للشركة (شماره اقتصادی) أو معرّفها الوطني إلى ملف الشركة.'},
     'The customer has no national id or economic code, so this goes as نوع دوم (type 2).': {"fa": 'مشتری کد ملی، شناسه ملی یا کد اقتصادی ندارد؛ این فاکتور از نوع دوم ارسال می‌شود.', "es": 'El cliente no tiene identificador nacional ni código económico, así que se envía como tipo 2 (نوع دوم).', "ar": 'ليس للعميل معرّف وطني ولا رمز اقتصادي، لذا تُرسل هذه الفاتورة من النوع الثاني (نوع دوم).'},
     "The customer's national id must be 10 digits (person) or 11 digits (company).": {"fa": 'کد ملی مشتری حقیقی باید ۱۰ رقم و شناسه ملی مشتری حقوقی ۱۱ رقم باشد.', "es": 'El identificador nacional del cliente debe tener 10 dígitos (persona) u 11 (empresa).', "ar": 'يجب أن يتكون المعرّف الوطني للعميل من 10 أرقام (فرد) أو 11 رقمًا (شركة).'},
+    "The customer's national id fails its check digit; re-check the number.": {"fa": 'رقم کنترل کد/شناسه ملی مشتری درست نیست؛ شماره را دوباره بررسی کنید.', "es": 'El dígito de control del identificador nacional del cliente no coincide; revise el número.', "ar": 'رقم التحقق في المعرّف الوطني للعميل غير صحيح؛ راجع الرقم.'},
+    "The customer's economic code is not valid; re-check the number.": {"fa": 'کد اقتصادی مشتری معتبر نیست؛ شماره را دوباره بررسی کنید.', "es": 'El código económico del cliente no es válido; revise el número.', "ar": 'الرمز الاقتصادي للعميل غير صالح؛ راجع الرقم.'},
+    # a party's Iranian ids are checked when saved (issue #3)
+    ("The national id is not valid: a person's national code has 10 digits and a company's national id 11, "
+     "with a matching check digit."): {
+        "fa": 'کد/شناسه ملی معتبر نیست: کد ملی شخص حقیقی ۱۰ رقم و شناسه ملی شخص حقوقی ۱۱ رقم است و رقم آخر باید با رقم کنترل بخواند.',
+        "es": 'El identificador nacional no es válido: el de una persona tiene 10 dígitos y el de una empresa 11, con el dígito de control correcto.',
+        "ar": 'المعرّف الوطني غير صالح: الرمز الوطني للفرد من 10 أرقام والمعرّف الوطني للشركة من 11 رقمًا، مع رقم تحقق صحيح.'},
+    ("The economic code is not valid: a company's is its 11-digit national id, a person's a 10-digit "
+     "national code or a 12- or 14-digit code."): {
+        "fa": 'کد اقتصادی معتبر نیست: کد اقتصادی شخص حقوقی همان شناسه ملی ۱۱ رقمی است و کد اقتصادی شخص حقیقی کد ملی ۱۰ رقمی یا کدی ۱۲ یا ۱۴ رقمی.',
+        "es": 'El código económico no es válido: el de una empresa es su identificador nacional de 11 dígitos; el de una persona, su código nacional de 10 dígitos o un código de 12 o 14 dígitos.',
+        "ar": 'الرمز الاقتصادي غير صالح: رمز الشركة هو معرّفها الوطني من 11 رقمًا، ورمز الفرد رمزه الوطني من 10 أرقام أو رمز من 12 أو 14 رقمًا.'},
     "The customer's postal code must be 10 digits.": {"fa": 'کد پستی مشتری باید ۱۰ رقم باشد.', "es": 'El código postal del cliente debe tener 10 dígitos.', "ar": 'يجب أن يتكون الرمز البريدي للعميل من 10 أرقام.'},
     'The customer has no postal code.': {"fa": 'مشتری کد پستی ندارد.', "es": 'El cliente no tiene código postal.', "ar": 'ليس للعميل رمز بريدي.'},
     'This invoice has credit notes; send them as return invoices (برگشت از فروش) separately.': {"fa": 'این فاکتور برگ بستانکار دارد؛ آن‌ها را جداگانه به‌صورت صورتحساب برگشت از فروش ارسال کنید.', "es": 'Esta factura tiene notas de crédito; envíalas por separado como facturas de devolución (برگشت از فروش).', "ar": 'لهذه الفاتورة إشعارات دائنة؛ أرسلها منفصلة كفواتير مرتجعات مبيعات (برگشت از فروش).'},
@@ -796,8 +809,9 @@ def _currency_names() -> dict:
 _CURRENCY_NAMES = _currency_names()
 
 # the company's country and VAT treatments in a tax message (#1)
-_VAT_COUNTRY = {"fa": {"the UK": "بریتانیا", "Iran": "ایران"}, "es": {"the UK": "el Reino Unido", "Iran": "Irán"},
-                "ar": {"the UK": "المملكة المتحدة", "Iran": "إيران"}}
+_VAT_COUNTRY = {"fa": {"the UK": "بریتانیا", "Iran": "ایران", "Oman": "عمان"},
+                "es": {"the UK": "el Reino Unido", "Iran": "Irán", "Oman": "Omán"},
+                "ar": {"the UK": "المملكة المتحدة", "Iran": "إيران", "Oman": "عُمان"}}
 _VAT_TREATMENT = {
     "fa": {"The standard rate": "نرخ استاندارد", "Zero rating": "نرخ صفر", "Exemption": "معافیت",
            "Reverse charge": "معکوس (reverse charge)"},
@@ -1346,18 +1360,36 @@ PATTERNS: list[_Pattern] = [
     _Pattern(r"^Net cash decreased by (?P<n>\S+)\.$",
              {"fa": "وجه نقد خالص {n} کاهش یافت.", "es": "El efectivo neto disminuyó en {n}.", "ar": "انخفض صافي النقد بمقدار {n}."}),
     # a VAT rate or treatment the company's country doesn't have (#1)
-    _Pattern(r"^VAT rate (?P<rate>\S+)% isn't valid in (?P<juris>the UK|Iran) on the invoice date\. Valid rates \(%\): (?P<valid>[0-9., ]+)\.$",
+    _Pattern(r"^VAT rate (?P<rate>\S+)% isn't valid in (?P<juris>the UK|Iran|Oman) on the invoice date\. Valid rates \(%\): (?P<valid>[0-9., ]+)\.$",
              {"fa": "نرخ مالیات بر ارزش افزوده {rate}٪ در تاریخ فاکتور در {juris} معتبر نیست. نرخ‌های معتبر (٪): {valid}.",
               "es": "El tipo de IVA del {rate} % no es válido en {juris} en la fecha de la factura. Tipos válidos (%): {valid}.",
               "ar": "نسبة ضريبة القيمة المضافة {rate}٪ غير صالحة في {juris} في تاريخ الفاتورة. النسب الصالحة (٪): {valid}."},
              values={"juris": _VAT_COUNTRY},
              example="VAT rate 15% isn't valid in the UK on the invoice date. Valid rates (%): 20, 5, 0."),
-    _Pattern(r"^(?P<treatment>The standard rate|Zero rating|Exemption|Reverse charge) doesn't apply in (?P<juris>the UK|Iran)\.$",
+    _Pattern(r"^(?P<treatment>The standard rate|Zero rating|Exemption|Reverse charge) doesn't apply in (?P<juris>the UK|Iran|Oman)\.$",
              {"fa": "رفتار مالیاتی «{treatment}» در {juris} کاربرد ندارد.",
               "es": "El tratamiento de IVA «{treatment}» no se aplica en {juris}.",
               "ar": "المعاملة الضريبية «{treatment}» لا تنطبق في {juris}."},
              values={"juris": _VAT_COUNTRY, "treatment": _VAT_TREATMENT},
              example="Reverse charge doesn't apply in Iran."),
+    # an Omani company bills Oman's codes only, each while in force (#124)
+    _Pattern(r"^Tax code (?P<code>\S+) doesn't belong to (?P<juris>the UK|Iran|Oman)\.$",
+             {"fa": "کد مالیاتی {code} متعلق به {juris} نیست.",
+              "es": "El código de impuesto {code} no pertenece a {juris}.",
+              "ar": "رمز الضريبة {code} لا يخص {juris}."},
+             values={"juris": _VAT_COUNTRY},
+             example="Tax code UK_VAT_ZERO doesn't belong to Oman."),
+    _Pattern(r"^Tax code (?P<code>\S+) isn't in force in (?P<juris>the UK|Iran|Oman) on the invoice date\.$",
+             {"fa": "کد مالیاتی {code} در تاریخ فاکتور در {juris} اجرایی نیست.",
+              "es": "El código de impuesto {code} no está en vigor en {juris} en la fecha de la factura.",
+              "ar": "رمز الضريبة {code} غير سارٍ في {juris} في تاريخ الفاتورة."},
+             values={"juris": _VAT_COUNTRY},
+             example="Tax code OM_VAT_ZERO_FOOD_2026 isn't in force in Oman on the invoice date."),
+    _Pattern(r"^The VAT number must be OM followed by 10 digits, e\.g\. (?P<eg>OM[0-9]{10})\.$",
+             {"fa": "شماره مالیات بر ارزش افزوده باید OM و پس از آن ۱۰ رقم باشد، مانند {eg}.",
+              "es": "El número de IVA debe ser OM seguido de 10 dígitos, p. ej. {eg}.",
+              "ar": "يجب أن يكون الرقم الضريبي OM متبوعًا بـ 10 أرقام، مثل {eg}."},
+             example="The VAT number must be OM followed by 10 digits, e.g. OM1100000300."),
 ]
 
 

@@ -153,9 +153,9 @@
         <div class="row" style="gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
           <div><label for="entity-legal_name" data-i18n="entLegalName">Legal name</label><input type="text" id="entity-legal_name"></div>
           <div><label for="entity-tax_id" data-i18n="entTaxId">Tax ID / VAT</label><input type="text" id="entity-tax_id"></div>
-          <div><label for="entity-economic_code" data-i18n="fldEconomicCode">Economic code</label><input type="text" id="entity-economic_code"></div>
-          <div><label for="entity-national_id" data-i18n="fldNationalId">National ID</label><input type="text" id="entity-national_id"></div>
-          <div><label for="entity-province" data-i18n="fldProvince">Province / County</label><input type="text" id="entity-province"></div>
+          <div class="not-om"><label for="entity-economic_code" data-i18n="fldEconomicCode">Economic code</label><input type="text" id="entity-economic_code"></div>
+          <div class="not-om"><label for="entity-national_id" data-i18n="fldNationalId">National ID</label><input type="text" id="entity-national_id"></div>
+          <div class="not-om"><label for="entity-province" data-i18n="fldProvince">Province / County</label><input type="text" id="entity-province"></div>
           <div><label for="entity-city" data-i18n="fldCity">City</label><input type="text" id="entity-city"></div>
           <div><label for="entity-postal_code" data-i18n="fldPostalCode">Postal code</label><input type="text" id="entity-postal_code"></div>
           <div><label for="entity-email" data-i18n="entEmail">Email</label><input type="text" id="entity-email"></div>
@@ -1010,7 +1010,7 @@
             <div><label for="cm-c-amount" data-i18n="cmFieldAmount">Amount</label><input type="number" id="cm-c-amount" min="1" step="any"></div>
             <div><label for="cm-c-due" data-i18n="cmFieldDue">Due date</label><input type="date" id="cm-c-due"></div>
             <div><label for="cm-c-ref" data-i18n="cmFieldChequeNo">Cheque no.</label><input type="text" id="cm-c-ref"></div>
-            <div class="not-uk"><label for="cm-c-sayad" data-i18n="cmFieldSayad">Sayad id</label><input type="text" id="cm-c-sayad" inputmode="numeric" maxlength="19" dir="ltr" data-i18n-placeholder="cmSayadPlaceholder" placeholder="16 digits"></div>
+            <div class="not-uk not-om"><label for="cm-c-sayad" data-i18n="cmFieldSayad">Sayad id</label><input type="text" id="cm-c-sayad" inputmode="numeric" maxlength="19" dir="ltr" data-i18n-placeholder="cmSayadPlaceholder" placeholder="16 digits"></div>
             <div><label for="cm-c-bank" data-i18n="cmFieldBank">Bank</label><input type="text" id="cm-c-bank"></div>
             <div><label for="cm-c-dir" data-i18n="cmFieldDirection">Direction</label>
               <select id="cm-c-dir"><option value="pay" data-i18n="cmDirPay">I pay</option><option value="receive" data-i18n="cmDirReceive">I receive</option></select></div>
@@ -2569,9 +2569,9 @@
         </div>
         <!-- Official-invoice identity (فاکتور رسمی): required on Iranian tax invoices. -->
         <div class="row" style="gap:0.6rem; flex-wrap:wrap; align-items:flex-end; margin-top:0.5rem;">
-          <div><label for="cp-economic_code" data-i18n="fldEconomicCode">Economic code</label><input type="text" id="cp-economic_code"></div>
-          <div><label for="cp-national_id" data-i18n="fldNationalId">National ID</label><input type="text" id="cp-national_id"></div>
-          <div><label for="cp-province" data-i18n="fldProvince">Province / County</label><input type="text" id="cp-province"></div>
+          <div class="not-om"><label for="cp-economic_code" data-i18n="fldEconomicCode">Economic code</label><input type="text" id="cp-economic_code"></div>
+          <div class="not-om"><label for="cp-national_id" data-i18n="fldNationalId">National ID</label><input type="text" id="cp-national_id"></div>
+          <div class="not-om"><label for="cp-province" data-i18n="fldProvince">Province / County</label><input type="text" id="cp-province"></div>
           <div><label for="cp-city" data-i18n="fldCity">City</label><input type="text" id="cp-city"></div>
           <div><label for="cp-postal_code" data-i18n="fldPostalCode">Postal code</label><input type="text" id="cp-postal_code"></div>
         </div>
@@ -3025,6 +3025,7 @@
               <option value="default" data-i18n="localeDefaultOption">Default (IFRS-style)</option>
               <option value="ir" data-i18n="localeIrOption">Iranian standard (ایران)</option>
               <option value="uk" data-i18n="localeUkOption">UK FRS 102 Section 1A</option>
+              <option value="om" data-i18n="localeOmOption">Oman (IFRS-style)</option>
             </select>
           </div>
           <div style="display:flex; align-items:flex-end;">
@@ -3074,7 +3075,7 @@
       <div class="row" style="margin-bottom: 1rem; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
         <div><label for="co-name" data-i18n="companiesName">Company name</label><input type="text" id="co-name" placeholder="Acme Ltd"></div>
         <div><label for="co-locale" data-i18n="companiesLocale">Locale</label>
-          <select id="co-locale"><option value="uk" data-i18n="companiesLocaleUk">UK (GBP)</option><option value="ir" data-i18n="companiesLocaleIr">Iran (IRR)</option><option value="default" data-i18n="companiesLocaleDefault">Default</option></select></div>
+          <select id="co-locale"><option value="uk" data-i18n="companiesLocaleUk">UK (GBP)</option><option value="ir" data-i18n="companiesLocaleIr">Iran (IRR)</option><option value="om" data-i18n="companiesLocaleOm">Oman (OMR)</option><option value="default" data-i18n="companiesLocaleDefault">Default</option></select></div>
         <div><label for="co-kind" data-i18n="companiesKind">Type</label>
           <select id="co-kind"><option value="business" data-i18n="companiesKindBusiness">Business</option><option value="personal" data-i18n="companiesKindPersonal">Personal</option></select></div>
         <div><label for="co-currency" data-i18n="companiesCurrency">Base currency</label><select id="co-currency" style="width:110px;">
@@ -3082,6 +3083,7 @@
           <option value="USD">USD</option>
           <option value="EUR">EUR</option>
           <option value="GBP">GBP</option>
+          <option value="OMR">OMR</option>
           <option value="AED">AED</option>
           <option value="TRY">TRY</option>
         </select></div>
@@ -3126,7 +3128,7 @@
     <div id="support-files" class="support-files"></div>
     <form id="support-form" class="support-compose">
       <input type="file" id="support-file" accept="image/png,image/jpeg,image/webp,application/pdf" hidden>
-      <button type="button" class="icon-btn" id="support-attach" data-i18n-title="supportAttach" data-i18n-aria-label="supportAttach" title="Attach a screenshot" aria-label="Attach a screenshot">📎</button>
+      <button type="button" class="icon-btn" id="support-attach" data-i18n-title="supportFormats" data-i18n-aria-label="supportAttach" title="Attach or drop a PNG, JPEG or WebP picture, or a PDF (20 MB at most)" aria-label="Attach a screenshot">📎</button>
       <textarea id="support-input" rows="2" dir="auto" data-i18n-placeholder="supportPlaceholder" data-i18n-aria-label="supportPlaceholder" placeholder="What went wrong?" aria-label="What went wrong?"></textarea>
       <button type="submit" class="btn btn-primary btn-sm" id="support-send" data-i18n="supportSend">Send</button>
     </form>
@@ -3356,9 +3358,9 @@
           <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:0.5rem; margin-top:0.5rem;">
             <div><label for="entity-edit-legal_name" data-i18n="entLegalName">Legal name</label><input type="text" id="entity-edit-legal_name" style="width:100%;"></div>
             <div><label for="entity-edit-tax_id" data-i18n="entTaxId">Tax ID / VAT</label><input type="text" id="entity-edit-tax_id" style="width:100%;"></div>
-            <div><label for="entity-edit-economic_code" data-i18n="fldEconomicCode">Economic code</label><input type="text" id="entity-edit-economic_code" style="width:100%;"></div>
-            <div><label for="entity-edit-national_id" data-i18n="fldNationalId">National ID</label><input type="text" id="entity-edit-national_id" style="width:100%;"></div>
-            <div><label for="entity-edit-province" data-i18n="fldProvince">Province / County</label><input type="text" id="entity-edit-province" style="width:100%;"></div>
+            <div class="not-om"><label for="entity-edit-economic_code" data-i18n="fldEconomicCode">Economic code</label><input type="text" id="entity-edit-economic_code" style="width:100%;"></div>
+            <div class="not-om"><label for="entity-edit-national_id" data-i18n="fldNationalId">National ID</label><input type="text" id="entity-edit-national_id" style="width:100%;"></div>
+            <div class="not-om"><label for="entity-edit-province" data-i18n="fldProvince">Province / County</label><input type="text" id="entity-edit-province" style="width:100%;"></div>
             <div><label for="entity-edit-city" data-i18n="fldCity">City</label><input type="text" id="entity-edit-city" style="width:100%;"></div>
             <div><label for="entity-edit-postal_code" data-i18n="fldPostalCode">Postal code</label><input type="text" id="entity-edit-postal_code" style="width:100%;"></div>
             <div><label for="entity-edit-email" data-i18n="entEmail">Email</label><input type="text" id="entity-edit-email" style="width:100%;"></div>

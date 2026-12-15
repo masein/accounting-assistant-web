@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ 'fa' if rtl else 'en' }}" dir="{{ dir }}">
+<html lang="{{ html_lang }}" dir="{{ dir }}">
 <head>
 <meta charset="utf-8">
 <style>
@@ -11,6 +11,8 @@
     --muted: #64748b;
     --line: #e2e8f0;
   }
+  {# an Arabic document is RTL but numbers its pages in Latin digits (#142) #}
+  {% with rtl = persian_digits %}
   @page {
     size: A4;
     margin: 16mm 14mm 20mm 14mm;
@@ -20,6 +22,7 @@
       font-size: 8pt; color: #94a3b8;
     }
   }
+  {% endwith %}
   * { box-sizing: border-box; }
   body {
     font-family: {{ font_family | safe }};
@@ -43,6 +46,8 @@
   }
   .doc-meta { margin-top: 6px; font-size: 9pt; color: var(--muted); }
   .doc-meta b { color: var(--ink); font-weight: 600; }
+  /* a number, an amount, a VAT number keeps its own order in an RTL line (#142) */
+  bdi { unicode-bidi: isolate; }
   .rule { height: 3px; background: var(--brand); border-radius: 3px; margin: 14px 0 16px; }
 
   .parties { display: flex; gap: 12px; margin-bottom: 16px; }
@@ -103,6 +108,9 @@
 </style>
 </head>
 <body>
+  {# ar/bilingual only (#142): a figure isolated LTR (LRI…PDI), a code also kept as typed (LRO…PDF) #}
+  {% macro iso(v) %}{% if bidi_controls %}<bdi dir="ltr">&#x2066;{{ v }}&#x2069;</bdi>{% else %}{{ v }}{% endif %}{% endmacro %}
+  {% macro code(v) %}{% if bidi_controls %}<bdi dir="ltr">&#x2066;&#x202D;{{ v }}&#x202C;&#x2069;</bdi>{% else %}{{ v }}{% endif %}{% endmacro %}
   <div class="header">
     <div class="brandblock">
       {% if issuer.logo %}
@@ -114,7 +122,7 @@
         <div class="issuer-name">{{ issuer.name }}</div>
         <div class="issuer-meta">
           {% if issuer.address %}{{ issuer.address }}<br>{% endif %}
-          {% if issuer.tax_id %}{{ labels.tax_id }}: {{ issuer.tax_id }}{% if issuer.registration_number %} · {% endif %}{% endif %}
+          {% if issuer.tax_id %}{{ labels.tax_id }}: {{ code(issuer.tax_id) }}{% if issuer.registration_number %} · {% endif %}{% endif %}
           {% if issuer.registration_number %}{{ labels.reg_no }}: {{ issuer.registration_number }}{% endif %}
           {% if issuer.phone or issuer.email or issuer.website %}<br>{% endif %}
           {% if issuer.phone %}{{ labels.tel }}: {{ issuer.phone }} {% endif %}
@@ -126,7 +134,7 @@
     <div class="doc-title">
       <h1>{{ title }}</h1>
       <div class="doc-meta">
-        {% for m in meta %}<div><b>{{ m.label }}:</b> {{ m.value }}</div>{% endfor %}
+        {% for m in meta %}<div><b>{{ m.label }}:</b> {{ code(m.value) if m.code else iso(m.value) }}</div>{% endfor %}
       </div>
     </div>
   </div>
@@ -139,7 +147,7 @@
       <div class="label">{{ p.label }}</div>
       <div class="pname">{{ p.name or '—' }}</div>
       {% if p.secondary %}<div class="psecondary">{{ p.secondary }}</div>{% endif %}
-      {% for line in p.lines %}{% if line %}<div class="pline">{{ line }}</div>{% endif %}{% endfor %}
+      {% for line in p.lines %}{% if line %}<div class="pline">{% if line.code %}{{ line.label }}: {{ code(line.code) }}{% else %}{{ line }}{% endif %}</div>{% endif %}{% endfor %}
     </div>
     {% endfor %}
   </div>
@@ -155,7 +163,7 @@
         {% if r.group %}
           <tr class="group"><td colspan="{{ columns|length }}">{{ r.group }}</td></tr>
         {% else %}
-          <tr>{% for cell in r.cells %}<td class="{{ 'num' if cell.num else '' }}">{{ cell.value }}</td>{% endfor %}</tr>
+          <tr>{% for cell in r.cells %}<td class="{{ 'num' if cell.num else '' }}">{% if cell.num %}{{ iso(cell.value) }}{% else %}{{ cell.value }}{% endif %}</td>{% endfor %}</tr>
         {% endif %}
       {% endfor %}
     </tbody>
@@ -177,11 +185,11 @@
     <div class="totals">
       {% for t in totals %}
       <div class="row {{ 'sub' if not t.strong else '' }}">
-        <span>{{ t.label }}</span><span>{{ t.value }}</span>
+        <span>{{ t.label }}</span><span>{{ iso(t.value) }}</span>
       </div>
       {% endfor %}
       {% if payable %}
-      <div class="payable"><span class="lbl">{{ payable.label }}</span><span class="val">{{ payable.value }}</span></div>
+      <div class="payable"><span class="lbl">{{ payable.label }}</span><span class="val">{{ iso(payable.value) }}</span></div>
       {% endif %}
     </div>
   </div>

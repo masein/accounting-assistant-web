@@ -56,12 +56,37 @@ def _profile(db: Session) -> CompanyProfile | None:
     return db.execute(select(CompanyProfile)).scalars().first()
 
 
-def build_brand(db: Session) -> dict:
+# The country as the app reads it (locale_service): locale, else base currency; UAE books are "default" (#142).
+_LOCALE_COUNTRIES = {"om": "OM", "uk": "GB", "ir": "IR"}
+_CURRENCY_COUNTRIES = {"OMR": "OM", "AED": "AE", "GBP": "GB"}
+
+
+def company_country(company: Company | None) -> str | None:
+    """OM, AE, GB, IR, or None when neither the locale nor the base currency tells."""
+    if company is None:
+        return None
+    return _LOCALE_COUNTRIES.get((company.locale or "").strip().lower()) \
+        or _CURRENCY_COUNTRIES.get((company.base_currency or "").strip().upper())
+
+
+def _uk_vrn(db: Session) -> str | None:
+    """A VAT-registered UK company's VAT number, kept in its VAT settings rather than its profile (#128)."""
+    from app.services.uk_mtd.settings import get_settings
+    s = get_settings(db)
+    return f"GB{s['vrn']}" if s.get("vat_registered") and s.get("vrn") else None
+
+
+def build_brand(db: Session, lang: str | None = None) -> dict:
     """The branded header/identity/theme shared by every document."""
+    from app.services.documents.formatting import is_rtl, persian_digits
+    from app.services.documents.labels import document_locale, labels_for
     company = resolve_company(db)
     profile = _profile(db)
-    locale = (company.locale if company else "default") or "default"
-    rtl = locale.lower() == "ir"
+    country = company_country(company)
+    company_locale = (company.locale if company else "default") or "default"
+    locale = document_locale(company_locale, lang, country)
+    rtl = is_rtl(locale)
+    L = labels_for(locale)
 
     name = (profile.legal_name if profile and profile.legal_name else None) \
         or (company.name if company else "Company")
@@ -73,16 +98,16 @@ def build_brand(db: Session) -> dict:
     if not bank_details and profile and (profile.bank_account_no or profile.iban):
         parts = []
         if profile.bank_account_no:
-            parts.append(("شماره حساب" if rtl else "Account no.") + f": {profile.bank_account_no}")
+            parts.append(f"{L['account_no']}: {profile.bank_account_no}")
         if profile.iban:
-            parts.append(("شبا" if rtl else "IBAN") + f": {profile.iban}")
+            parts.append(f"{L['iban']}: {profile.iban}")
         parts.append(name)
         bank_details = " — ".join(parts)
 
     issuer = {
         "name": name,
         "address": profile.address if profile else None,
-        "tax_id": profile.tax_id if profile else None,
+        "tax_id": (profile.tax_id if profile else None) or (_uk_vrn(db) if country == "GB" else None),
         "registration_number": profile.registration_number if profile else None,
         "economic_code": profile.economic_code if profile else None,
         "national_id": profile.national_id if profile else None,
@@ -101,6 +126,11 @@ def build_brand(db: Session) -> dict:
     }
     return {
         "locale": locale,
+        "country": country,
+        "html_lang": "fa" if locale == "ir" else ("ar" if locale == "ar" else "en"),
+        "persian_digits": persian_digits(locale),
+        # WeasyPrint does not isolate a <bdi>: Arabic spells it out in Unicode controls (#142)
+        "bidi_controls": locale in ("ar", "bilingual"),
         "dir": "rtl" if rtl else "ltr",
         "rtl": rtl,
         "brand_color": brand_color,

@@ -1626,7 +1626,11 @@ def invoice_timeline(invoice_id: UUID, db: Session = Depends(get_db)) -> list[In
 
 
 @router.get("/{invoice_id}/pdf")
-def invoice_pdf(invoice_id: UUID, db: Session = Depends(get_db)) -> Response:
+def invoice_pdf(
+    invoice_id: UUID,
+    lang: str | None = Query(None, pattern="^(en|ar|fa|bilingual)$"),
+    db: Session = Depends(get_db),
+) -> Response:
     inv = db.execute(select(Invoice).where(Invoice.id == invoice_id).options(selectinload(Invoice.items))).scalars().one_or_none()
     if not inv:
         raise HTTPException(status_code=404, detail="Invoice not found")
@@ -1638,7 +1642,7 @@ def invoice_pdf(invoice_id: UUID, db: Session = Depends(get_db)) -> Response:
     # engine is unavailable in this environment.
     try:
         from app.services.documents import render_invoice_pdf
-        pdf = render_invoice_pdf(db, inv, party)
+        pdf = render_invoice_pdf(db, inv, party, lang=lang)
         return Response(
             content=pdf, media_type="application/pdf",
             headers={"Content-Disposition": content_disposition(f'invoice-{inv.number}.pdf', inline=True)},

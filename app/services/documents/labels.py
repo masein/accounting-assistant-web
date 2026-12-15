@@ -1,12 +1,14 @@
-"""Document strings in the two PDF locales: English (uk/default) and Persian (ir).
+"""Document strings in the PDF locales: English (uk/default), Persian (ir), Arabic (ar), en+ar (bilingual).
 
-PDFs render in exactly one of these per the company's locale; the app UI i18n
+PDFs render in one of these per the company's locale or an invoice's ``lang``; the app UI i18n
 (en/fa/es/ar) is separate.
 """
 from __future__ import annotations
 
 EN = {
     "invoice": "INVOICE",
+    "tax_invoice": "Tax Invoice",        # the statutory title in Oman and the UAE (#142)
+    "vat_invoice": "VAT invoice",        # and in the UK
     "quote": "QUOTE",
     "valid_until": "Valid until",
     "time_invoice": "INVOICE",
@@ -88,6 +90,8 @@ EN = {
 
 FA = {
     "invoice": "فاکتور",
+    "tax_invoice": "صورتحساب مالیاتی",
+    "vat_invoice": "صورتحساب مالیات بر ارزش افزوده",
     "quote": "پیش‌فاکتور",
     "valid_until": "معتبر تا",
     "time_invoice": "فاکتور",
@@ -166,9 +170,105 @@ FA = {
     "paid_by": "روش پرداخت",
 }
 
+AR = {
+    "invoice": "فاتورة",
+    "tax_invoice": "فاتورة ضريبية",
+    "vat_invoice": "فاتورة ضريبة القيمة المضافة",
+    "quote": "عرض سعر",
+    "valid_until": "صالح حتى",
+    "time_invoice": "فاتورة",
+    "receipt": "إيصال",
+    "statement": "كشف حساب",
+    "purchase_order": "أمر شراء",
+    "payslip": "قسيمة راتب",
+    "seller": "البائع",
+    "buyer": "المشتري",
+    "received_by": "المستلم",
+    "payer": "الدافع",
+    "from": "من",
+    "account_of": "حساب",
+    "supplier": "المورد",
+    "employer": "صاحب العمل",
+    "employee": "الموظف",
+    "number": "الرقم",
+    "issue_date": "تاريخ الإصدار",
+    "due_date": "تاريخ الاستحقاق",
+    "date": "التاريخ",
+    "status": "الحالة",
+    "period": "الفترة",
+    "pay_period": "فترة الدفع",
+    "po_reference": "مرجع أمر الشراء",
+    "description": "الوصف",
+    "qty": "الكمية",
+    "hours": "الساعات",
+    "rate": "السعر",
+    "unit_price": "سعر الوحدة",
+    "tax": "ضريبة القيمة المضافة",
+    "amount": "المبلغ",
+    "subtotal": "المجموع الفرعي",
+    "discount": "الخصم",
+    "total": "الإجمالي",
+    "amount_payable": "المبلغ المستحق",
+    "amount_paid": "المبلغ المدفوع",
+    "balance_due": "الرصيد المستحق",
+    "net_pay": "صافي الراتب",
+    "gross_pay": "إجمالي الراتب",
+    "eidi": "مكافأة نهاية السنة",
+    "sanavat": "مكافأة الخدمة",
+    "days_worked": "أيام العمل في السنة",
+    "year_end_payslip": "قسيمة راتب نهاية السنة",
+    "deductions": "الاستقطاعات",
+    "income_tax": "ضريبة الدخل",
+    "social_security": "التأمينات الاجتماعية",
+    "amount_in_words": "المبلغ كتابةً",
+    "how_to_pay": "طريقة الدفع",
+    "payment_terms": "شروط الدفع",
+    "tax_id": "الرقم الضريبي",
+    "reg_no": "رقم السجل التجاري",
+    "economic_code": "الرمز الاقتصادي",
+    "national_id": "الرقم الوطني",
+    "postal_code": "الرمز البريدي",
+    "account_no": "رقم الحساب",
+    "iban": "رقم الآيبان",
+    "paid_to": "مدفوع إلى",
+    "signature": "التوقيع",
+    "stamp": "الختم",
+    "page": "صفحة",
+    "tel": "هاتف",
+    "email": "البريد الإلكتروني",
+    "web": "الموقع الإلكتروني",
+    "received_with_thanks": "استلمنا مع الشكر",
+    "opening_balance": "الرصيد الافتتاحي",
+    "closing_balance": "الرصيد الختامي",
+    "debit": "مدين",
+    "credit": "دائن",
+    "balance": "الرصيد",
+    "regular_hours": "الساعات العادية",
+    "overtime_hours": "ساعات العمل الإضافي",
+    "leave_hours": "ساعات الإجازة المدفوعة",
+    "hours_unit": "ساعة",
+    "item": "صنف",
+    "goods_services": "سلعة / خدمة",
+    "paid_by": "طريقة السداد",
+}
+
+# English and Arabic side by side, for a bilingual Omani or Emirati invoice.
+BILINGUAL = {k: f"{v} / {AR[k]}" for k, v in EN.items()}
+
+
+def document_locale(company_locale: str | None, lang: str | None, country: str | None = None) -> str:
+    """The company's locale, unless ``lang`` asks for English, Arabic, Persian
+    or (an Omani or Emirati company only: ``country`` OM/AE) English + Arabic
+    side by side."""
+    loc = (company_locale or "default").lower()
+    if lang == "bilingual" and country not in ("OM", "AE"):
+        return loc
+    return {"en": "default" if loc == "ir" else loc, "fa": "ir", "ar": "ar",
+            "bilingual": "bilingual"}.get(lang or "", loc)
+
 
 def labels_for(locale: str | None) -> dict:
-    return FA if (locale or "").lower() == "ir" else EN
+    return {"ir": FA, "ar": AR, "bilingual": BILINGUAL}.get((locale or "").lower(), EN)
 
 
 # A document's status in words, as the pages name it (02-i18n.js / i18n/fa.js):
@@ -193,6 +293,27 @@ STATUS = {
     "closed": ("Closed", "بسته‌شده"),
 }
 
+# Every status in STATUS in Arabic (#142); STATUS keeps its (English, Persian) pairs.
+STATUS_AR = {
+    "draft": "مسودة",
+    "issued": "صادرة",
+    "sent": "مرسلة",
+    "partially_paid": "مدفوعة جزئياً",
+    "paid": "مدفوعة",
+    "overdue": "متأخرة",
+    "credited": "مستردة",
+    "canceled": "ملغاة",
+    "cancelled": "ملغاة",
+    "voided": "باطلة",
+    "accepted": "مقبول",
+    "declined": "مرفوض",
+    "expired": "منتهي الصلاحية",
+    "converted": "تمت فوترته",
+    "partially_received": "مستلم جزئياً",
+    "received": "مستلم",
+    "closed": "مغلق",
+}
+
 
 def status_label(status: str | None, locale: str | None) -> str:
     """«Partially paid» for ``partially_paid``; a status not listed reads as
@@ -200,7 +321,9 @@ def status_label(status: str | None, locale: str | None) -> str:
     key = (status or "").strip().lower()
     words = STATUS.get(key)
     if words:
-        return words[1] if (locale or "").lower() == "ir" else words[0]
+        loc = (locale or "").lower()
+        ar = STATUS_AR[key]
+        return {"ir": words[1], "ar": ar, "bilingual": f"{words[0]} / {ar}"}.get(loc, words[0])
     return key.replace("_", " ").capitalize()
 
 

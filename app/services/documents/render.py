@@ -16,8 +16,8 @@ from app.services.documents.labels import labels_for, method_label, status_label
 from app.core.money import plain
 
 
-def _ctx(db: Session) -> tuple[dict, dict, str]:
-    brand = build_brand(db)
+def _ctx(db: Session, lang: str | None = None) -> tuple[dict, dict, str]:
+    brand = build_brand(db, lang)
     L = labels_for(brand["locale"])
     return brand, L, brand["locale"]
 
@@ -53,10 +53,15 @@ def _issuer_party(brand: dict, L: dict, label: str) -> dict:
     return {
         "label": label, "name": iss["name"], "secondary": None,
         "lines": [iss.get("address"),
-                  (f"{L['tax_id']}: {iss['tax_id']}" if iss.get("tax_id") else None),
+                  _tax_id_line(iss, L),
                   *_identity_lines(iss, L),
                   iss.get("phone"), iss.get("email")],
     }
+
+
+def _tax_id_line(p: dict, L: dict) -> dict | None:
+    """The VAT number line; printed as typed, in an RTL line too (#142)."""
+    return {"label": L["tax_id"], "code": p["tax_id"]} if p.get("tax_id") else None
 
 
 def _recipient_party(rec: dict | None, L: dict, label: str) -> dict:
@@ -65,7 +70,7 @@ def _recipient_party(rec: dict | None, L: dict, label: str) -> dict:
     return {
         "label": label, "name": rec["name"], "secondary": rec.get("secondary"),
         "lines": [rec.get("address"),
-                  (f"{L['tax_id']}: {rec['tax_id']}" if rec.get("tax_id") else None),
+                  _tax_id_line(rec, L),
                   *_identity_lines(rec, L),
                   rec.get("contact_person"), rec.get("phone"), rec.get("email")],
     }
@@ -80,6 +85,15 @@ def _signatures(brand: dict, L: dict) -> list[dict]:
 
 def _money(n, ccy, loc):
     return fmt_money(n, ccy, loc)
+
+
+# A VAT-registered issuer's statutory invoice title, by the company's country (#142).
+TAX_INVOICE_TITLE = {"OM": "tax_invoice", "AE": "tax_invoice", "GB": "vat_invoice"}
+
+
+def _invoice_title(brand: dict, L: dict) -> str:
+    key = TAX_INVOICE_TITLE.get(brand.get("country")) if brand["issuer"].get("tax_id") else None
+    return L[key or "invoice"]
 
 
 def _parties(brand: dict, L: dict, doc: str, recipient: dict | None) -> list[dict]:
@@ -99,8 +113,9 @@ def _percent(rate: str, loc) -> str:
 # ---------------------------------------------------------------------------
 # Invoice
 # ---------------------------------------------------------------------------
-def render_invoice_pdf(db: Session, inv, party) -> bytes:
-    return _render_invoice_like(db, inv, party)
+def render_invoice_pdf(db: Session, inv, party, lang: str | None = None) -> bytes:
+    """``lang``: en, ar, fa, bilingual (OM/AE); else the company's locale (#142)."""
+    return _render_invoice_like(db, inv, party, lang=lang)
 
 
 def render_quote_pdf(db: Session, quote, party) -> bytes:
@@ -110,8 +125,8 @@ def render_quote_pdf(db: Session, quote, party) -> bytes:
     return _render_invoice_like(db, quote, party, kind="quote")
 
 
-def _render_invoice_like(db: Session, inv, party, *, kind: str = "invoice") -> bytes:
-    brand, L, loc = _ctx(db)
+def _render_invoice_like(db: Session, inv, party, *, kind: str = "invoice", lang: str | None = None) -> bytes:
+    brand, L, loc = _ctx(db, lang)
     ccy = inv.currency or brand["base_currency"]
     items = list(inv.items or [])
     columns = [
@@ -150,11 +165,11 @@ def _render_invoice_like(db: Session, inv, party, *, kind: str = "invoice") -> b
     is_quote = kind == "quote"
     ctx = {
         **brand,
-        "title": L["quote"] if is_quote else L["invoice"],
+        "title": L["quote"] if is_quote else _invoice_title(brand, L),
         "labels": L,
         "meta": [
             # a document's number as it was typed: «INV-۱۲» here, «INV-12» on the statement and the phone
-            {"label": L["number"], "value": inv.number},
+            {"label": L["number"], "value": inv.number, "code": True},
             {"label": L["issue_date"], "value": fmt_date(inv.issue_date, loc)},
             ({"label": L["valid_until"], "value": fmt_date(inv.valid_until, loc)} if is_quote
              else {"label": L["due_date"], "value": fmt_date(inv.due_date, loc)}),

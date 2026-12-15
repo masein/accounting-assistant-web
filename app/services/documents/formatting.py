@@ -1,7 +1,7 @@
 """Locale-aware formatting for documents: money, dates, digits, amount-in-words.
 
-`ir` → Persian digits, Jalali dates, Persian words. `uk`/default → Latin
-digits, Gregorian dates, English words. Currency follows the company.
+`ir` → Persian digits, Jalali dates, Persian words. `uk`/default/`ar` → Latin
+digits, Gregorian dates, English (Arabic) words. Currency follows the company.
 """
 from __future__ import annotations
 
@@ -22,6 +22,8 @@ _CCY_WORD_FA = {"IRR": "ریال", "USD": "دلار", "EUR": "یورو", "GBP": 
 # The hundredth of each, for an amount with pence (docs/PLAN_PENCE.md).
 _MINOR_WORD_EN = {"GBP": "pence", "USD": "cents", "EUR": "cents", "AED": "fils", "TRY": "kuruş"}
 _MINOR_WORD_FA = {"GBP": "پنس", "USD": "سنت", "EUR": "سنت"}
+_CCY_WORD_AR = {"OMR": "ريال عماني", "AED": "درهم", "GBP": "جنيه إسترليني", "USD": "دولار", "EUR": "يورو"}
+_MINOR_WORD_AR = {"OMR": "بيسة", "AED": "فلس", "GBP": "بنس", "USD": "سنت", "EUR": "سنت"}
 
 
 def fmt_amount(amount, currency: str | None, locale: str | None = None) -> str:
@@ -35,7 +37,7 @@ def fmt_amount(amount, currency: str | None, locale: str | None = None) -> str:
     places = exponent(currency) if currency else 0
     q = quantize(v, currency) if currency else int(round(float(v)))
     text = f"{q:,.{places}f}" if places else f"{int(q):,}"
-    if is_rtl(locale):
+    if persian_digits(locale):
         # the grouping comma as Persian documents have always printed it; the
         # Persian decimal mark only where there are pence
         text = to_persian_digits(text.replace(".", "٫"))
@@ -43,6 +45,12 @@ def fmt_amount(amount, currency: str | None, locale: str | None = None) -> str:
 
 
 def is_rtl(locale: str | None) -> bool:
+    """The document's layout runs right to left: Persian and Arabic."""
+    return (locale or "").lower() in ("ir", "ar")
+
+
+def persian_digits(locale: str | None) -> bool:
+    """Persian figures (۰-۹) and Jalali dates: Persian only, not Arabic (#142)."""
     return (locale or "").lower() == "ir"
 
 
@@ -53,7 +61,7 @@ def to_persian_digits(text: str) -> str:
 def fmt_digits(text: str, locale: str | None) -> str:
     """A figure (a quantity, hours) in the document's digits, «۲٫۵» on a Persian
     one. Not for a document's number: a code prints as it was typed."""
-    if not is_rtl(locale):
+    if not persian_digits(locale):
         return str(text)
     import re
     return to_persian_digits(re.sub(r"(?<=\d)\.(?=\d)", "٫", str(text)))
@@ -87,7 +95,7 @@ def fmt_date(d, locale: str | None) -> str:
     dd = _to_date(d)
     if dd is None:
         return "-"
-    if is_rtl(locale):
+    if persian_digits(locale):
         try:
             import jdatetime
             j = jdatetime.date.fromgregorian(date=dd)
@@ -109,7 +117,16 @@ def amount_in_words(amount, currency: str | None, locale: str | None) -> str:
     n = int(v)
     places = exponent(ccy) if ccy else 0
     minor = int(round((to_decimal(v) - n) * (10 ** places))) if places else 0
-    if is_rtl(locale):
+    if (locale or "").lower() == "ar":
+        try:
+            from num2words import num2words
+            out = f"{num2words(n, lang='ar')} {_CCY_WORD_AR.get(ccy, ccy)}".strip()
+            if minor:
+                out += f" و {num2words(minor, lang='ar')} {_MINOR_WORD_AR.get(ccy, '')}".rstrip()
+            return out
+        except Exception:
+            return f"{n:,}"
+    if persian_digits(locale):
         try:
             from num2fawords import words
             w = words(n)

@@ -322,3 +322,22 @@ def test_tax_summary_without_currency_keeps_to_the_base_currency(db, uk):
     # asked for rials, it gives the rial figures: 200 VAT less 100 inside the 600 note
     with use_company(uk["company"].id):
         assert compute_tax_summary(db, date(2026, 4, 1), date(2026, 6, 30), currency="OMR")["output_tax"] == 100
+
+
+def test_a_voided_invoices_credit_notes_leave_the_return_and_the_summary(db, uk):
+    """Bug #118: voiding an invoice reverses its credit notes' entries too, but
+    box 1 / box 6 (and the tax summary) still deducted the notes."""
+    live = _inv(db, uk, "sales", [(100, 20, "standard")])
+    before_ret, before_sum = _ret(db, uk), _summary(db, uk)
+    sale = _inv(db, uk, "sales", [(100, 20, "standard")])
+    _credit(db, uk, sale, 24)                     # £24 gross of £120 → £4 VAT back
+    with use_company(uk["company"].id):
+        db.get(Invoice, sale.id).status = "voided"
+        db.commit()
+    r, s = _ret(db, uk), _summary(db, uk)
+    assert r["boxes"] == before_ret["boxes"] and r["boxes"]["1"] == 20 and r["boxes"]["6"] == 100
+    assert r["counts"]["credit_notes"] == 0
+    assert s["output_tax"] == before_sum["output_tax"] == 20
+    assert s["by_treatment"] == before_sum["by_treatment"] and s["by_rate"] == before_sum["by_rate"]
+    _credit(db, uk, live, 24)                     # a live invoice's note still counts
+    assert _ret(db, uk)["boxes"]["1"] == 16 and _summary(db, uk)["output_tax"] == 16

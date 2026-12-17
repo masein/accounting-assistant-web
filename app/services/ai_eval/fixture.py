@@ -72,13 +72,21 @@ def _journal(db: Session, acc: dict, on: date, description: str, lines, *, refer
     return t
 
 
+def _book_today(db: Session, company_id) -> date:
+    """The books' own day, the one the chat's tools date a card with: the machine's UTC date is a day
+    behind in Iran between 20:30 and 24:00 UTC, when every replayed card's date failed."""
+    from app.services.locale_service import book_today
+    with use_company(company_id):
+        return book_today(db)
+
+
 def seed_eval_company(db: Session, *, today: date | None = None, slug: str | None = None) -> EvalContext:
     """Create the eval company and its books; returns what scenarios refer to."""
-    today = today or date.today()
     company = Company(id=uuid.uuid4(), name="AI eval books", slug=slug or f"ai-eval-{uuid.uuid4().hex[:8]}",
                       locale="ir", base_currency="IRR", status="active", token_version=0)
     db.add(company)
     db.commit()
+    today = today or _book_today(db, company.id)
     ctx = EvalContext(company_id=str(company.id), user_id=f"ai-eval-{uuid.uuid4().hex[:8]}", today=today)
     with use_company(company.id):
         seed_chart_if_empty(db, locale="ir")
@@ -165,11 +173,11 @@ AMIR_AIRBNB = "333.77"
 
 def seed_personal_books(db: Session, *, today: date | None = None, slug: str | None = None) -> EvalContext:
     from decimal import Decimal
-    today = today or date.today()
     company = Company(id=uuid.uuid4(), name="AI eval person", slug=slug or f"ai-eval-p-{uuid.uuid4().hex[:8]}",
                       locale="default", base_currency="IRR", status="active", token_version=0, kind="personal")
     db.add(company)
     db.commit()
+    today = today or _book_today(db, company.id)
     ctx = EvalContext(company_id=str(company.id), user_id=f"ai-eval-p-{uuid.uuid4().hex[:8]}", today=today,
                       mode="personal")
     with use_company(company.id):

@@ -383,13 +383,23 @@ class Meter:
     usage: Usage | None = None
     failed: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
+    reason: str | None = None          # why it failed, in a line (DE1): ai_usage_events.error
 
     def ok(self, usage: Usage | None, *, prompt: Any = None, output: Any = None) -> None:
         """The call succeeded; ``usage`` from the provider, else an estimate."""
         self.usage = usage if usage is not None else estimate_usage(prompt, output)
 
-    def error(self) -> None:
+    def error(self, reason: str | None = None) -> None:
         self.failed = True
+        if reason:
+            self.reason = reason
+
+    def saw(self, response) -> None:
+        """The provider's HTTP answer, for a call site that reads the status itself rather than raising: a
+        non-200 is kept as the reason ("HTTP 401 from api.metisai.ir (the API key was rejected): …")."""
+        if getattr(response, "status_code", 200) != 200:
+            from app.services.user_problems import reason_of_response
+            self.reason = reason_of_response(response)
 
 
 def record(meter: Meter, duration_ms: int, caller: _Caller | None = None) -> None:
@@ -413,6 +423,8 @@ def record(meter: Meter, duration_ms: int, caller: _Caller | None = None) -> Non
                              if meter.usage is not None and not meter.failed else 0),
                 outcome="error" if (meter.failed or meter.usage is None) else "ok",
                 duration_ms=int(duration_ms), request_id=(current_request_id() or None),
+                error=(None if (meter.usage is not None and not meter.failed)
+                       else (meter.reason or "no answer from the provider")[:300]),
             ))
             s.commit()
         finally:
@@ -434,8 +446,11 @@ async def metered_llm(provider: str, model: str, purpose: str, *, check: bool = 
     started = time.perf_counter()
     try:
         yield meter
-    except BaseException:
+    except BaseException as e:
         meter.failed = True
+        if meter.reason is None:
+            from app.services.user_problems import reason_of_exception
+            meter.reason = reason_of_exception(e)
         raise
     finally:
         seconds = time.perf_counter() - started

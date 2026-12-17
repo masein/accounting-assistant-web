@@ -25,6 +25,8 @@ REVIEWED = {
     ("POST", "/api/mobile/v1/support/messages"): "a message in the session user's own conversation, on a phone",
     ("POST", "/api/mobile/v1/support/attachments"): "a screenshot for the user's next support message, on a phone",
     ("POST", "/api/mobile/v1/support/seen"): "marks the session user's own replies read, on a phone",
+    # the daily review (DE3): the page reports its own script errors, kept under the session's user only
+    ("POST", "/client-errors"): "the session user's own page errors, rate-limited; nothing is read back",
     # shared reference data, the same for every user of the company
     ("GET", "/admin/company-profile/logo"): "the company's logo, shown in every header",
     ("GET", "/admin/display-calendar"): "the company's calendar setting",

@@ -537,6 +537,12 @@ async def chat(
                 return _deterministic_turn(db, user, payload, sheet_turn.text,
                                            intake=localize_lists(sheet_turn.intake, _user_language(db, user)), quote=quote)
             stmt_handoff, intake_context = sheet_turn, handoff
+        elif intake is None:
+            # Taken for a statement that the statement import then declined, or not readable here: the model
+            # still reads the sheets. It was told of no file at all and answered "I can't see the files",
+            # twice, to eight files from the old program (2026-12-17, scenario DE1).
+            from app.services.ai_accountant.file_intake import sheets_digest
+            intake_context = "\n\n" + sheets_digest(sheet_atts)
 
     # A common question the books answer directly ("how much cash?", "who owes
     # us?"): the read tool runs without the model — exact, instant, no tokens,

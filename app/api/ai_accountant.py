@@ -113,6 +113,9 @@ class ReplyTo(BaseModel):
 # Where a turn came from, for the owner's review queue: the web, or the Telegram/Bale bot that runs this same
 # handler (app/services/messenger.py).
 _CHANNEL: ContextVar[str] = ContextVar("chat_channel", default="web")
+# What this turn couldn't use of the files sent (an archive's, scenario DE4): said after every reply, the
+# server's own and the model's, so nothing sent is dropped unsaid.
+_TURN_NOTE: ContextVar[str] = ContextVar("chat_turn_note", default="")
 
 
 @contextmanager
@@ -351,6 +354,10 @@ def _deterministic_turn(
     into the session history — no LLM call, nothing written to the books."""
     from datetime import timedelta
 
+    note = _TURN_NOTE.get()
+    if note:
+        assistant_text = f"{assistant_text}\n\n{note}".strip()
+
     from app.services.ai_accountant.orchestrator import (
         _get_or_create_session,
         maybe_autotitle_session,
@@ -407,6 +414,7 @@ async def chat(
         is_path_only_message,
     )
 
+    _TURN_NOTE.set("")
     # Nothing to answer: refuse before any AI call (a blank turn still cost a
     # model request).
     if not (payload.message or "").strip() and not payload.attachment_ids:
@@ -461,6 +469,15 @@ async def chat(
         )
         return _deterministic_turn(db, user, payload, text, intake=None, quote=quote)
 
+    # An archive (.zip, .rar) is the files inside it, each read as if sent alone; what can't be used is
+    # said after the reply (scenarios DE4, DE5).
+    from app.services.ai_accountant.archive_intake import expand_archives, skipped_said
+    archive_skipped: list[dict] = []
+    if payload.attachment_ids:
+        expanded, archive_skipped = expand_archives(db, list(payload.attachment_ids))
+        if expanded != list(payload.attachment_ids):
+            payload = payload.model_copy(update={"attachment_ids": expanded})
+
     # Partition attachments: spreadsheets go through smart intake; images/PDFs
     # keep the OCR path.
     from app.api.transactions import SPREADSHEET_ATTACHMENT_TYPES
@@ -486,6 +503,11 @@ async def chat(
     # alone took the profile's English mid-way through a Persian conversation (scenario BQ2)
     from app.services.ai_accountant.orchestrator import turn_language
     said_lang = turn_language(db, payload.message, payload.session_id, _user_language(db, user))
+    archive_note = skipped_said(archive_skipped, said_lang) if archive_skipped else ""
+    if archive_note:
+        _TURN_NOTE.set(archive_note)
+        if not payload.attachment_ids and not (payload.message or "").strip():
+            return _deterministic_turn(db, user, payload, "", intake=None, quote=quote)   # only the note
     if sheet_atts or ocr_ids:
         from app.services.ai_accountant import progress
         progress.emit("reading_files", lang=said_lang)
@@ -596,6 +618,9 @@ async def chat(
         else:
             ocr_context, ocr_amounts = await _build_ocr_context(db, ocr_ids)
     ocr_context = (ocr_context or "") + intake_context
+    if archive_note:
+        ocr_context += ("\n\n[Some files the user sent couldn't be read. The chat says why right after your reply, "
+                        "so don't repeat it:\n" + archive_note + "]")
     turn_started = time.perf_counter()
     if stmt_handoff is not None and not payload.session_id:
         # the conversation first, so a turn the model can't finish still answers in it (AF7)
@@ -672,6 +697,8 @@ async def chat(
                            personal=user.role == Role.PERSONAL)
     from app.services.ai_accountant.orchestrator import turn_language
     reply_lang = turn_language(db, payload.message, result.session_id, _user_language(db, user))
+    if archive_note:
+        result.text = f"{(result.text or '').rstrip()}\n\n{archive_note}".strip()
     cards = _voucher_cards(db, result.proposals, lang=reply_lang)
     review_cards = _review_cards(db, result.tool_calls, lang=reply_lang)
     return ChatResponse(

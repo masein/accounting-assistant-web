@@ -121,6 +121,9 @@ ALLOWED_ATTACHMENT_TYPES = {
     "text/tab-separated-values",
     "application/vnd.ms-excel",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    # Archives: the chat opens them and reads the files inside (scenario DE4)
+    "application/zip",
+    "application/vnd.rar",
 }
 
 # Extension fallback: browsers often send spreadsheet files with a blank or
@@ -130,6 +133,7 @@ _STORED_EXTENSIONS = {
     "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "application/pdf": ".pdf",
     "text/csv": ".csv", "text/tab-separated-values": ".tsv", "application/vnd.ms-excel": ".xls",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+    "application/zip": ".zip", "application/vnd.rar": ".rar",
 }
 _EXTENSION_CONTENT_TYPES = {
     ".csv": "text/csv",
@@ -141,6 +145,8 @@ _EXTENSION_CONTENT_TYPES = {
     ".jpeg": "image/jpeg",
     ".png": "image/png",
     ".webp": "image/webp",
+    ".zip": "application/zip",
+    ".rar": "application/vnd.rar",
 }
 
 SPREADSHEET_ATTACHMENT_TYPES = {
@@ -289,6 +295,9 @@ def _transaction_fee_to_read(rule: TransactionFee) -> TransactionFeeRead:
 _TYPE_ALIASES = {
     "text/comma-separated-values": "text/csv", "text/x-csv": "text/csv", "application/x-csv": "text/csv",
     "text/x-comma-separated-values": "text/csv",
+    "application/x-zip-compressed": "application/zip", "application/x-zip": "application/zip",
+    "application/x-rar-compressed": "application/vnd.rar", "application/x-rar": "application/vnd.rar",
+    "application/rar": "application/vnd.rar",
 }
 
 
@@ -305,7 +314,7 @@ def attachment_type(declared: str | None, file_name: str | None) -> str:
         return inferred
     raise HTTPException(
         status_code=400,
-        detail="Unsupported file type. Use JPG, PNG, WEBP, PDF, CSV, TSV, XLS, or XLSX.",
+        detail="Unsupported file type. Use JPG, PNG, WEBP, PDF, CSV, TSV, XLS, XLSX, ZIP, or RAR.",
     )
 
 
@@ -343,8 +352,14 @@ def upload_attachment(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ) -> AttachmentRead:
+    raw = file.file.read()
+    from app.services.ai_accountant.archive_intake import refuse_sql_backup, sql_backup_program
+    program = sql_backup_program(raw)
+    if program is not None:
+        # an old program's whole database (Sepidar's .bak): what to export from it instead (scenario DE5)
+        refuse_sql_backup(program)
     content_type = attachment_type(file.content_type, file.filename)
-    row = store_attachment(db, file.file.read(), file.filename, content_type)
+    row = store_attachment(db, raw, file.filename, content_type)
     db.commit()
     db.refresh(row)
     return _attachment_to_read(row)

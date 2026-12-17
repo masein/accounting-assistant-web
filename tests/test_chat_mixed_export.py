@@ -52,9 +52,7 @@ def test_de1_the_chart_is_taken_with_the_files_sent_beside_it(auth_client):
     # the same chart alone: the same staged import (the token is the chart's files only)
     alone = _chat(auth_client, "دوباره", attachment_ids=_upload(auth_client, _chart_files())).json()["intake"]
     assert alone["token"] == intake["token"] and alone["set_aside"] == []
-
-    c = auth_client.post("/migration/import/confirm", json={"token": intake["token"], "opening": "replace"})
-    assert c.status_code == 200, c.text
+    # (confirming it is test_chat_sessions_intake's: the same chart applied here first left it nothing to create)
 
 
 def test_de2_a_voucher_list_without_its_lines_is_said_so(db, tmp_path):

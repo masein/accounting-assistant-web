@@ -166,7 +166,9 @@ def _as_before(value, moved: dict[str, str]):
         import re
         for new, old in moved.items():
             if new in value:
-                value = re.sub(rf"(?<![0-9A-Za-z]){re.escape(new)}(?![0-9A-Za-z])", old, value)
+                # a code, not a figure: "89%" (an insight's share, which moves with today's date) or the "000" of
+                # "90,000,000" is no account 9 or 0 renumbered (CI, 2026-12-17)
+                value = re.sub(rf"(?<![0-9A-Za-z,.]){re.escape(new)}(?![0-9A-Za-z%,.])", old, value)
         return value
     return value
 

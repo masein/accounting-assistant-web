@@ -1,9 +1,23 @@
 
+    // The last /admin/ai-config answer: which provider's key the server's .env sets (scenario DD2).
+    let aiConfigLoaded = {};
+
     function syncAIFieldsByProvider() {
       const p = (aiProviderSelect && aiProviderSelect.value) || 'lmstudio';
       const custom = p === 'custom';
       aiBaseInput.disabled = !custom;
       aiBaseInput.placeholder = custom ? 'https://api.example.com/openai/v1' : (p === 'metis' ? 'Auto: https://api.metisai.ir/openai/v1' : 'Auto: LM Studio URL');
+      // A key the server's .env sets wins over one typed here, so the field says where it lives instead.
+      const envName = (aiConfigLoaded[p] && aiConfigLoaded[p].key_from_env) || '';
+      const note = document.getElementById('ai-key-env-note');
+      if (aiKeyInput) {
+        aiKeyInput.disabled = !!envName;
+        if (envName) aiKeyInput.value = '';
+      }
+      if (note) {
+        note.hidden = !envName;
+        note.textContent = envName ? tf('aiKeyFromEnv', { name: envName }) : '';
+      }
     }
 
     async function loadAIConfig() {
@@ -12,6 +26,7 @@
         const res = await fetch(API + '/admin/ai-config');
         const cfg = await res.json().catch(() => ({}));
         if (!res.ok) return;
+        aiConfigLoaded = cfg || {};
         if (aiProviderSelect) aiProviderSelect.value = cfg.provider || 'lmstudio';
         if (aiModelInput) aiModelInput.value = (cfg.active && cfg.active.model) ? cfg.active.model : '';
         if (aiBaseInput) aiBaseInput.value = (cfg.active && cfg.active.base_url) ? cfg.active.base_url : '';
@@ -36,8 +51,11 @@
         baseEl.placeholder = cfg.default_base_url || 'https://api.anthropic.com';
         modelEl.placeholder = cfg.default_model || 'claude-opus-4-6';
         keyEl.value = '';
+        keyEl.disabled = !!cfg.key_from_env;
         if (statusEl) {
-          statusEl.textContent = cfg.has_api_key
+          statusEl.textContent = cfg.key_from_env
+            ? tf('aiKeyFromEnv', { name: cfg.key_from_env })
+            : cfg.has_api_key
             ? 'API key is configured. Leave the field empty to keep it.'
             : 'No API key set — the AI accountant will return an error until you add one.';
         }

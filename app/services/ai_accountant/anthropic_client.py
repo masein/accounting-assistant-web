@@ -30,7 +30,7 @@ import anthropic
 from app.services.ai_usage import metered_llm, usage_from_anthropic
 from anthropic.types import Message
 
-from app.core.ai_runtime import resolve_anthropic_config
+from app.core.ai_runtime import key_hint, resolve_anthropic_config
 
 from .llm_protocol import (
     ChatMessage,
@@ -176,7 +176,7 @@ async def chat_once(
                      output=getattr(response, "content", None))
     except anthropic.AuthenticationError as e:
         raise AIAccountantError(
-            "Anthropic authentication failed — check ANTHROPIC_API_KEY."
+            f"Anthropic rejected the API key (401). {key_hint('anthropic')}"
         ) from e
     except anthropic.PermissionDeniedError as e:
         raise AIAccountantError(

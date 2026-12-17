@@ -22,6 +22,8 @@ from app.core.permissions import ALL_ROLES, Role
 from app.services.audit_service import log_audit_event
 import json as _json
 from app.core.ai_runtime import (
+    KeyFromEnvironment,
+    key_from_env,
     get_ai_config_public,
     resolve_anthropic_config,
     update_ai_config,
@@ -259,14 +261,17 @@ def get_ai_config(_=Depends(require_superadmin)) -> dict:
 
 @router.patch("/ai-config")
 def patch_ai_config(payload: AIConfigPatch, db: Session = Depends(get_db), _=Depends(require_superadmin)) -> dict:
-    result = update_ai_config(
-        provider=payload.provider,
-        model=payload.model,
-        base_url=payload.base_url,
-        api_key=payload.api_key,
-        api_key_header=payload.api_key_header,
-        api_key_prefix=payload.api_key_prefix,
-    )
+    try:
+        result = update_ai_config(
+            provider=payload.provider,
+            model=payload.model,
+            base_url=payload.base_url,
+            api_key=payload.api_key,
+            api_key_header=payload.api_key_header,
+            api_key_prefix=payload.api_key_prefix,
+        )
+    except KeyFromEnvironment as e:      # the server's .env would override it: say where it goes instead
+        raise HTTPException(status_code=409, detail=str(e)) from e
     # Platform-wide change: who switched the model matters. Never the key itself.
     log_audit_event(db, action="update", entity_type="ai_config", entity_id="platform",
                     detail=_json.dumps({"provider": payload.provider, "model": payload.model,
@@ -504,6 +509,7 @@ def get_anthropic_config(_=Depends(require_superadmin)) -> dict:
         "base_url": cfg["base_url"],
         "model": cfg["model"],
         "has_api_key": bool(cfg.get("api_key")),
+        "key_from_env": key_from_env("anthropic"),
         "default_base_url": "https://api.anthropic.com",
         "default_model": "claude-opus-4-6",
     }
@@ -515,11 +521,14 @@ def patch_anthropic_config(payload: AnthropicConfigPatch, db: Session = Depends(
     Any field left blank is left unchanged. Use ``api_key = "-"`` to clear
     the stored key. Setting ``base_url`` to an empty string falls back to
     the Anthropic default on the next request."""
-    update_anthropic_config(
-        base_url=payload.base_url,
-        model=payload.model,
-        api_key=payload.api_key,
-    )
+    try:
+        update_anthropic_config(
+            base_url=payload.base_url,
+            model=payload.model,
+            api_key=payload.api_key,
+        )
+    except KeyFromEnvironment as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     log_audit_event(db, action="update", entity_type="ai_config", entity_id="anthropic",
                     detail=_json.dumps({"base_url": payload.base_url, "model": payload.model,
                                         "api_key_changed": bool(payload.api_key)}))
@@ -529,6 +538,7 @@ def patch_anthropic_config(payload: AnthropicConfigPatch, db: Session = Depends(
         "base_url": cfg["base_url"],
         "model": cfg["model"],
         "has_api_key": bool(cfg.get("api_key")),
+        "key_from_env": key_from_env("anthropic"),
         "default_base_url": "https://api.anthropic.com",
         "default_model": "claude-opus-4-6",
     }

@@ -2069,6 +2069,7 @@ window.I18N_PACKS.es = Object.assign({
         moPickInvoice: 'Seleccionar la factura {number}',
         aiUnavailable: "El asistente no puede responder ahora. Inténtalo de nuevo en un momento; si sigue pasando, el propietario puede revisar Ajustes → Proveedores de IA.",
         aiOutOfCredit: 'Se ha agotado el saldo del proveedor de IA, así que el asistente no puede responder. El propietario puede recargar la cuenta del proveedor (Ajustes → Proveedores de IA indica cuál).',
+        aiKeyRejected: 'El proveedor de IA rechazó la clave API del asistente, así que no podrá responder hasta que el propietario ponga una clave nueva. Volver a intentarlo no servirá.',
         aiChatError: "Algo salió mal: {message}",
         aiChatFailed: "No se pudo enviar el mensaje.",
         msgConnectionError: "Error de conexión: ",
@@ -2732,6 +2733,7 @@ window.I18N_PACKS.es = Object.assign({
       
         // ── Fix: missing Settings + nav i18n keys ──
         aiProvidersTitle: 'Proveedores de IA',
+        aiKeyFromEnv: 'La clave de este proveedor viene del .env del servidor ({name}), que tiene prioridad sobre una guardada aquí. Para cambiarla, pon la nueva clave allí y reinicia la aplicación.',
         aiProvidersDesc: 'Configura el proveedor de LLM para las funciones de IA. El slot de tipo OpenAI alimenta las sugerencias de transacciones y el análisis bancario; el proveedor del AI Chat de abajo alimenta el contador conversacional.',
         openaiShapeTitle: 'Proveedor estilo OpenAI',
         cfoModeNav: 'Modo CFO',

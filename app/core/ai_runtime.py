@@ -112,6 +112,44 @@ _state: dict[str, Any] = {
 # must not silently override it (security review 2026-09-24, M10).
 _ENV_KEYS: dict[str, str] = {prov: _state[prov]["api_key"] for prov in _KEYED_PROVIDERS}
 
+# The variable each of those keys is read from, so the owner is told where a new key has to go.
+_ENV_KEY_NAMES: dict[str, str] = {
+    "lmstudio": "",
+    "metis": "METIS_API_KEY" if (settings.metis_api_key or "").strip() else "AI_API_KEY",
+    "custom": "AI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+}
+
+
+class KeyFromEnvironment(ValueError):
+    """A key typed in Settings for a provider whose key the server's environment sets: the environment's key wins
+    on every reload and restart (M10), so the typed one would quietly stop working at the next deploy."""
+
+
+def key_from_env(provider: str | None) -> str:
+    """The environment variable ``provider``'s key comes from ("METIS_API_KEY"), or "" when the key is the one
+    saved in Settings → AI providers. 2026-12: Metis rejected production's key, and the chat sent the owner to
+    Settings, where a new key would have been overridden by the server's .env."""
+    prov = (provider or "").strip().lower()
+    return _ENV_KEY_NAMES.get(prov, "") if _ENV_KEYS.get(prov) else ""
+
+
+def key_hint(provider: str | None) -> str:
+    """Where a new key for ``provider`` goes, for an error message."""
+    name = key_from_env(provider)
+    if name:
+        return f"The key comes from the server's environment ({name}): put a new one there and restart the app."
+    return "Put a new one in Settings → AI providers."
+
+
+def _refuse_key_from_settings(provider: str, api_key: str | None) -> None:
+    name = key_from_env(provider)
+    if name and api_key is not None and str(api_key).strip():
+        raise KeyFromEnvironment(
+            f"This provider's key comes from the server's environment ({name}), which wins over a key saved here. "
+            f"Put the new key in the server's .env as {name} and restart the app."
+        )
+
 
 def _sanitize_provider(p: str | None) -> str:
     v = (p or "").strip().lower()
@@ -129,10 +167,10 @@ def load_ai_config_from_db() -> None:
 
         db = _session_factory()()
         try:
-            # The AI wiring is one platform-wide row (company_id NULL). Older
-            # deployments saved it per company; fall back to the most recently
-            # touched of those so an upgrade keeps working, and the next save
-            # writes the platform row.
+            # The AI wiring is one platform-wide row (company_id NULL, migration 035). The per-company
+            # copies older deployments saved were never read since: the fallback to them sorted by a column
+            # app_settings doesn't have, so the load failed and only the environment's settings applied.
+            # Migration 092 removes them with the plain-text keys they held (scenario DD1).
             from app.db.tenant import tenant_bypass
             with tenant_bypass():
                 row = (
@@ -140,17 +178,9 @@ def load_ai_config_from_db() -> None:
                     .filter(AppSetting.key == _DB_KEY, AppSetting.company_id.is_(None))
                     .first()
                 )
-                if row is None:
-                    row = (
-                        db.query(AppSetting)
-                        .filter(AppSetting.key == _DB_KEY)
-                        .order_by(AppSetting.updated_at.desc())
-                        .first()
-                    )
             if row and row.value:
                 from app.core.secrets import decrypt_secret, is_encrypted
-                if row.company_id is None:
-                    _loaded_marker = _marker(row.value)
+                _loaded_marker = _marker(row.value)
                 saved = json.loads(row.value)
                 had_plaintext_key = False
                 with _lock:
@@ -222,6 +252,7 @@ def get_ai_config_public() -> dict[str, Any]:
         provider = _state["provider"]
         active = dict(_state.get(provider, {}))
         active["api_key"] = ""
+        active["key_from_env"] = key_from_env(provider)
         return {
             "provider": provider,
             "providers": list(_SUPPORTED_PROVIDERS),
@@ -230,11 +261,13 @@ def get_ai_config_public() -> dict[str, Any]:
                 "base_url": _state["lmstudio"]["base_url"],
                 "model": _state["lmstudio"]["model"],
                 "has_api_key": bool(_state["lmstudio"]["api_key"]),
+                "key_from_env": key_from_env("lmstudio"),
             },
             "metis": {
                 "base_url": _state["metis"]["base_url"],
                 "model": _state["metis"]["model"],
                 "has_api_key": bool(_state["metis"]["api_key"]),
+                "key_from_env": key_from_env("metis"),
             },
             "custom": {
                 "base_url": _state["custom"]["base_url"],
@@ -242,11 +275,13 @@ def get_ai_config_public() -> dict[str, Any]:
                 "api_key_header": _state["custom"]["api_key_header"],
                 "api_key_prefix": _state["custom"]["api_key_prefix"],
                 "has_api_key": bool(_state["custom"]["api_key"]),
+                "key_from_env": key_from_env("custom"),
             },
             "anthropic": {
                 "base_url": _state["anthropic"]["base_url"],
                 "model": _state["anthropic"]["model"],
                 "has_api_key": bool(_state["anthropic"]["api_key"]),
+                "key_from_env": key_from_env("anthropic"),
             },
         }
 
@@ -259,6 +294,10 @@ def update_ai_config(
     api_key_header: str | None = None,
     api_key_prefix: str | None = None,
 ) -> dict[str, Any]:
+    if api_key is not None and str(api_key).strip():
+        with _lock:
+            chosen = _sanitize_provider(provider) if provider is not None else _state["provider"]
+        _refuse_key_from_settings(chosen, api_key)        # before anything changes
     with _lock:
         if provider is not None:
             _state["provider"] = _sanitize_provider(provider)
@@ -331,6 +370,7 @@ def update_anthropic_config(
     provider (which is still one of lmstudio / metis / custom for the
     OpenAI-compatible flows). Empty / unset fields fall back to defaults
     on read via ``resolve_anthropic_config``."""
+    _refuse_key_from_settings("anthropic", api_key)
     with _lock:
         target = _state["anthropic"]
         if model is not None and str(model).strip():

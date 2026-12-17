@@ -2118,6 +2118,7 @@
         moPickInvoice: 'Select invoice {number}',
         aiUnavailable: "The assistant can't answer right now. Try again in a moment — if it keeps happening, the owner can check Settings → AI providers.",
         aiOutOfCredit: "The AI provider's credit has run out, so the assistant can't answer. The owner can top up the provider's account (Settings → AI providers shows which one).",
+        aiKeyRejected: "The AI provider rejected the assistant's API key, so it can't answer until the owner puts in a new key. Trying again won't help.",
         aiChatError: "Something went wrong: {message}",
         aiChatFailed: "The message couldn't be sent.",
         msgConnectionError: "Connection error: ",
@@ -2754,6 +2755,7 @@
       
         // ── Fix: missing Settings + nav i18n keys ──
         aiProvidersTitle: 'AI providers',
+        aiKeyFromEnv: "This provider's key comes from the server's .env ({name}), which wins over a key saved here. To change it, put the new key there and restart the app.",
         aiProvidersDesc: 'Configure the LLM provider used for AI features. The OpenAI-shape slot powers transaction suggestions and bank parsing; the AI Chat provider below powers the conversational accountant.',
         openaiShapeTitle: 'OpenAI-shape provider',
         cfoModeNav: 'CFO Mode',

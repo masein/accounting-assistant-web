@@ -13,6 +13,9 @@ _MAGIC_SIGNATURES: dict[str, list[tuple[bytes, int]]] = {
     "application/pdf": [(b"%PDF", 0)],
     # .xlsx is a ZIP container; legacy binary .xls is an OLE2 compound file.
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [(b"PK", 0)],
+    # archives the chat opens (scenario DE4); RAR 4 and RAR 5 share this start
+    "application/zip": [(b"PK", 0)],
+    "application/vnd.rar": [(b"Rar!\x1a\x07", 0)],
 }
 
 # Spreadsheet types that are TEXT on disk (no reliable magic): CSV/TSV, and the

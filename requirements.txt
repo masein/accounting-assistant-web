@@ -9,6 +9,8 @@ httpx>=0.27,<1.0
 anthropic>=0.71.0,<1.0
 reportlab>=4.0,<5.0
 openpyxl>=3.1,<4.0
+# .rar archives dropped into the chat (with the image's libarchive; .zip needs nothing)
+libarchive-c>=5.1,<6.0
 pypdf>=4.0,<7.0
 # PyMuPDF rasterizes PDF pages to PNG for the vision OCR path (self-contained
 # wheel, no system deps). Falls back to pypdf text extraction if unavailable.

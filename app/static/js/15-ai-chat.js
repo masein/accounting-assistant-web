@@ -468,8 +468,11 @@
       const MAX_ATTACH_BYTES = 20 * 1024 * 1024;     // as the server and the Bank Statements page (AJ10)
       const ALLOWED_ATTACH_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf',
         'text/csv', 'application/csv', 'text/tab-separated-values',
-        'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
-      const ALLOWED_ATTACH_EXTENSIONS = ['.csv', '.tsv', '.xls', '.xlsx', '.pdf', '.jpg', '.jpeg', '.png', '.webp'];
+        'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        // archives: the server opens them and reads the files inside (scenario DE4)
+        'application/zip', 'application/x-zip-compressed', 'application/vnd.rar', 'application/x-rar-compressed'];
+      const ALLOWED_ATTACH_EXTENSIONS = ['.csv', '.tsv', '.xls', '.xlsx', '.pdf', '.jpg', '.jpeg', '.png', '.webp',
+        '.zip', '.rar'];
       function _attachTypeOk(file) {
         if (ALLOWED_ATTACH_TYPES.includes(file.type)) return true;
         const name = (file.name || '').toLowerCase();
@@ -535,8 +538,36 @@
         }
       }
 
+      // A SQL Server backup (an old program's whole database, Sepidar's .bak, whatever its name): said what to
+      // export instead, before 30 MB goes up for nothing (scenario DE5). "Sepidar", "" or null; the server
+      // answers the same for a client that sends one anyway.
+      function _bytesHave(hay, str, wide) {
+        const pat = [];
+        for (const ch of str) { pat.push(ch.charCodeAt(0)); if (wide) pat.push(0); }
+        outer: for (let i = 0; i + pat.length <= hay.length; i++) {
+          for (let j = 0; j < pat.length; j++) if (hay[i + j] !== pat[j]) continue outer;
+          return true;
+        }
+        return false;
+      }
+      async function _sqlBackupProgram(file) {
+        try {
+          const head = new Uint8Array(await file.slice(0, 262144).arrayBuffer());
+          if (head.length < 4 || String.fromCharCode(head[0], head[1], head[2], head[3]) !== 'TAPE') return null;
+          if (!_bytesHave(head, 'Microsoft SQL Server', true) && !_bytesHave(head, 'Microsoft SQL Server', false)) return null;
+          return (_bytesHave(head, 'Sepidar', true) || _bytesHave(head, 'Sepidar', false)) ? 'Sepidar' : '';
+        } catch (_) {
+          return null;
+        }
+      }
+
       async function handleAttachFile(file) {
         if (!file) return;
+        const backup = await _sqlBackupProgram(file);
+        if (backup !== null) {
+          appendBubble('assistant', t(backup === 'Sepidar' ? 'aiChatSqlBackupSepidar' : 'aiChatSqlBackup'));
+          return;
+        }
         if (!_attachTypeOk(file)) {
           showAlert(t('aiChatAttachBadType'), true);
           return;

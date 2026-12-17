@@ -67,26 +67,74 @@ def _read_attachment(att) -> bytes | None:
         return None
 
 
-def _try_chart(files: list[tuple[str, bytes]]) -> list[tuple[str, list[dict]]] | None:
-    """Parse every file with the migration parser; chart-shaped when every
-    sheet has the كد/عنوان header and classifies into a chart tier."""
-    parsed: list[tuple[str, list[dict]]] = []
+def _chart_rows(name: str, data: bytes) -> list[dict] | None:
+    """The file's rows when it is one tier of a chart export: the كد/عنوان header, read by the
+    migration parser, and a chart tier."""
+    try:
+        rows = mig.extract_rows(name, data)
+    except Exception:
+        return None
+    if not rows:
+        return None
+    kind = mig.classify_rows(rows)
+    if kind not in CHART_TIERS:
+        return None
+    # chart exports carry balances; a code+title sheet without any balance
+    # columns is more likely a product/entity list — don't claim it
+    if not any(r["balance_debit"] or r["balance_credit"] for r in rows) and kind != "tafsili":
+        return None
+    return rows
+
+
+def _split_chart(files: list[tuple[str, bytes]]) -> tuple[list[tuple[str, bytes, list[dict]]], list[tuple[str, bytes]]]:
+    """The chart export's files, and the others dropped with them. The chart was taken only when
+    every file was one: the old program's four coding files sent with its three trial balances and
+    its voucher list were taken for a bank statement (the first file has balance columns), the
+    statement import declined them, and the model was told of no file at all — "I can't see the
+    files", twice (2026-12-17, scenario DE1)."""
+    chart: list[tuple[str, bytes, list[dict]]] = []
+    rest: list[tuple[str, bytes]] = []
     for name, data in files:
-        try:
-            rows = mig.extract_rows(name, data)
-        except Exception:
-            return None
-        if not rows:
-            return None
-        kind = mig.classify_rows(rows)
-        if kind not in CHART_TIERS:
-            return None
-        # chart exports carry balances; a code+title sheet without any balance
-        # columns is more likely a product/entity list — don't claim it
-        if not any(r["balance_debit"] or r["balance_credit"] for r in rows) and kind != "tafsili":
-            return None
-        parsed.append((name, rows))
-    return parsed or None
+        rows = _chart_rows(name, data)
+        if rows is None:
+            rest.append((name, data))
+        else:
+            chart.append((name, data, rows))
+    return chart, rest
+
+
+_DATE_HEADS = ("تاريخ", "تاریخ", "date", "fecha")
+
+
+def _voucher_totals(name: str, data: bytes) -> bool:
+    """A list of vouchers with their numbers, dates and totals but none of their lines (no account,
+    no debit or credit): nothing can be recorded from it (the old program's «اسناد حسابداري», DE2)."""
+    from app.services import journal_import as ji
+    try:
+        _sheet, rows, _sheets = ji.pick_sheet(ji.read_book(name, data))
+        parsed = ji.parse_file(rows)
+    except Exception:  # noqa: BLE001 — not a sheet the journal reader knows: not this
+        return False
+    return {"voucher", "date"} <= set(parsed.get("columns") or {}) and {"amounts", "account"} <= set(parsed.get("needs") or [])
+
+
+def _set_aside_why(name: str, data: bytes) -> str:
+    """Why a file dropped with a chart export isn't imported with it: a voucher list without its
+    lines, a trial balance (balances and no dates — the chart's files carry the balances), or a
+    file for after the chart is in (a journal's accounts need the chart first)."""
+    if _voucher_totals(name, data):
+        return "voucher_totals"
+    try:
+        rows = _raw_rows(name, data)
+    except Exception:  # noqa: BLE001
+        return "later"
+    for row in rows[:6]:
+        heads = [str(c).strip().lower() for c in row if isinstance(c, str) and c.strip()]
+        if any(any(w in h for w in _DATE_HEADS) for h in heads):
+            return "later"
+        if any(any(w in h for w in _BALANCE_HEADS) for h in heads):
+            return "trial_balance"
+    return "later"
 
 
 def _try_journals(db: Session, files: list[tuple[str, bytes]]) -> list[dict[str, Any]]:
@@ -154,7 +202,23 @@ def _sheet_digest(name: str, data: bytes, max_rows: int = 30) -> str:
             lines.append(" | ".join(cells))
     if len(rows) > max_rows + 1:
         lines.append(f"… ({len(rows) - max_rows - 1} more rows omitted)")
+    if _voucher_totals(name, data):
+        lines.append("Note: this file lists vouchers with their totals only, none of their lines (accounts, "
+                     "debit, credit), so no voucher can be recorded from it. To bring them in, the user exports "
+                     "the vouchers with their lines (the detailed voucher report) from the other program.")
     return "\n".join(lines)
+
+
+def sheets_digest(attachments: list) -> str:
+    """The sheets as the model reads them, for a turn whose files no importer took: never a turn
+    with files the model isn't told of (scenario DE1)."""
+    parts = []
+    for att in attachments:
+        name = att.file_name or "sheet"
+        data = _read_attachment(att)
+        parts.append(_sheet_digest(name, data) if data is not None
+                     else f"[Attached file {name}: could not be read]")
+    return "\n\n".join(parts)
 
 
 def _raw_rows(name: str, data: bytes) -> list[list[Any]]:
@@ -188,6 +252,32 @@ _SAID = {
         "fa": "به نظر خروجی کدینگ حساب‌هاست ({tiers})؛ پیش‌نمایش آماده است.",
         "es": "Parece una exportación del plan de cuentas ({tiers}); vista previa lista.",
         "ar": "يبدو أنه تصدير لدليل الحسابات ({tiers})؛ المعاينة جاهزة.",
+    },
+    # a file sent with the chart, and why it isn't imported with it (scenarios DE1, DE2)
+    "aside_trial_balance": {
+        "en": "Trial balances aren't needed for the import, since the chart's files carry the balances: {names}.",
+        "fa": "تراز آزمایشی برای ورود لازم نیست، چون مانده‌ها در خود فایل‌های کدینگ هست: {names}.",
+        "es": "Los balances de comprobación no hacen falta para importar, porque los archivos del plan ya traen los saldos: {names}.",
+        "ar": "لا يلزم ميزان المراجعة للاستيراد، فملفات الدليل تحمل الأرصدة: {names}.",
+    },
+    "aside_voucher_totals": {
+        "en": "No voucher can be recorded from {names}: it lists the vouchers with their totals only, not their lines "
+              "(accounts, debit and credit). Export the vouchers with their lines (the detailed voucher report) from "
+              "the other program and send that file once the chart is in.",
+        "fa": "از {names} نمی‌شود سند ثبت کرد: فقط فهرست سندها با جمع هر سند است، بدون ردیف‌هایشان (حساب و مبلغ بدهکار "
+              "و بستانکار). سندها را همراه ردیف‌هایشان (گزارش ریز اسناد) از نرم‌افزار قبلی خروجی بگیرید و بعد از ورود "
+              "کدینگ بفرستید.",
+        "es": "No se puede registrar ningún asiento con {names}: solo lista los asientos con su total, sin sus líneas "
+              "(cuentas, debe y haber). Exporte los asientos con sus líneas (el informe detallado de asientos) desde el "
+              "otro programa y envíe ese archivo cuando el plan esté importado.",
+        "ar": "لا يمكن تسجيل أي قيد من {names}: فهو يسرد القيود بمجاميعها فقط، دون سطورها (الحسابات والمدين والدائن). "
+              "صدّر القيود بسطورها (تقرير القيود التفصيلي) من البرنامج الآخر وأرسل ذلك الملف بعد استيراد الدليل.",
+    },
+    "aside_later": {
+        "en": "Not part of the chart, to send again once the chart is in: {names}.",
+        "fa": "جزو کدینگ نیست و بعد از ورود کدینگ دوباره بفرستید: {names}.",
+        "es": "No forma parte del plan; vuelva a enviarlo cuando el plan esté importado: {names}.",
+        "ar": "ليس جزءًا من الدليل؛ أرسله مرة أخرى بعد استيراد الدليل: {names}.",
     },
     # one line for every file of a journal drop (scenarios AH1, AH11); the card says the same words
     "journals": {
@@ -300,9 +390,9 @@ def build_spreadsheet_intake(
     if not files:
         return None
 
-    chart = _try_chart(files)
-    if chart is not None:
-        tiers_present = {mig.classify_rows(rows) for _n, rows in chart}
+    chart, rest = _split_chart(files)
+    if chart:
+        tiers_present = {mig.classify_rows(rows) for _n, _d, rows in chart}
         missing = [t for t in CHART_TIERS if t not in tiers_present]
         if not can_migrate:
             return IntakeResult(
@@ -312,13 +402,24 @@ def build_spreadsheet_intake(
                 payload={"denied": "migration"},
             )
         hasher = hashlib.sha256()
-        for _n, data in files:
+        for _n, data, _rows in chart:
             hasher.update(data)
         token = hasher.hexdigest()[:32]
-        batch, summary, already_applied = mig.stage_preview_batch(db, chart, token)
+        batch, summary, already_applied = mig.stage_preview_batch(db, [(n, rows) for n, _d, rows in chart], token)
+        # the files sent with the chart, each said with what it is and what to do with it (DE1, DE2)
+        set_aside = [{"file_name": (name or "")[:120], "why": _set_aside_why(name, data)} for name, data in rest]
+        by_why: dict[str, list[str]] = {}
+        for f in set_aside:
+            by_why.setdefault(f["why"], []).append(f["file_name"])
+        rtl = lang in ("fa", "ar")
+        def names(listed: list[str]) -> str:
+            # each Latin-suffixed name kept whole in a right-to-left line, as _said does for one
+            return ("، " if rtl else ", ").join(f"\u2068{n}\u2069" if rtl else n for n in listed)
+        detected = " ".join([_said(lang, "chart", tiers=", ".join(sorted(tiers_present)))]
+                            + [_said(lang, f"aside_{why}", names=names(listed)) for why, listed in by_why.items()])
         return IntakeResult(
             kind="chart_export",
-            detected=_said(lang, "chart", tiers=", ".join(sorted(tiers_present))),
+            detected=detected,
             payload={
                 "token": token,
                 "batch_id": str(batch.id),
@@ -326,6 +427,7 @@ def build_spreadsheet_intake(
                 "missing_tiers": missing,
                 "already_applied": already_applied,
                 "default_opening_date": mig.default_opening_date(db).isoformat(),
+                "set_aside": set_aside,
             },
         )
 

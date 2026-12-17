@@ -893,6 +893,12 @@ jiter==0.17.0 \
     # via
     #   -c requirements.lock
     #   anthropic
+libarchive-c==5.3 \
+    --hash=sha256:5ddb42f1a245c927e7686545da77159859d5d4c6d00163c59daff4df314dae82 \
+    --hash=sha256:651550a6ec39266b78f81414140a1e04776c935e72dfc70f1d7c8e0a3672ffba
+    # via
+    #   -c requirements.lock
+    #   -r requirements.txt
 mako==1.4.3 \
     --hash=sha256:723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f \
     --hash=sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a

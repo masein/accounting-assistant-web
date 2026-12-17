@@ -57,6 +57,7 @@ from app.api.support import admin_router as support_admin_router
 from app.api.support import desk_router as support_desk_router
 from app.api.support import mobile_router as support_mobile_router
 from app.api.support import router as support_router
+from app.api.client_errors import router as client_errors_router
 from app.api.tax_uk import router as tax_uk_router
 from app.api.time_tracking import router as time_tracking_router
 from app.api.transactions import router as transactions_router
@@ -854,6 +855,22 @@ def _sanitize_errors(errors: list[dict]) -> list[dict]:
 _QUIET_PATHS = ("/health", "/metrics", "/favicon")
 
 
+async def _keep_problem(request: Request, path: str, status: int, req_id: str, response) -> None:
+    """A request that failed a person, kept for the daily review (DE2): who, where, the status and the API's own
+    error code. Off the event loop, and never in the way of the reply."""
+    from app.services import user_problems
+    user = getattr(request.state, "user", None)
+    try:
+        if not user_problems.worth_keeping(request.method, path, status, user is not None):
+            return
+        headers = response.headers if response is not None else {}
+        await run_in_threadpool(
+            user_problems.record_request, method=request.method, path=path, status=status, user=user,
+            request_id=req_id, error_code=headers.get("x-error-code"), error_reason=headers.get("x-error-reason"))
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).warning("could not keep a user problem", exc_info=True)
+
+
 @app.middleware("http")
 async def request_context_middleware(request: Request, call_next):
     req_id = clean_request_id(request.headers.get("x-request-id")) or uuid.uuid4().hex[:16]
@@ -872,6 +889,7 @@ async def request_context_middleware(request: Request, call_next):
                 int(elapsed * 1000),
                 extra={"method": request.method, "path": path, "status": 500, "ms": int(elapsed * 1000)},
             )
+            await _keep_problem(request, path, 500, req_id, None)
             raise
         elapsed = time.perf_counter() - started
         response.headers["x-request-id"] = req_id
@@ -884,6 +902,8 @@ async def request_context_middleware(request: Request, call_next):
             extra={"method": request.method, "path": path, "status": response.status_code,
                    "ms": int(elapsed * 1000), "user_id": getattr(user, "user_id", None)},
         )
+        if response.status_code >= 400:
+            await _keep_problem(request, path, response.status_code, req_id, response)
         return response
     finally:
         # Only after the request's own log line, so it carries the id too.
@@ -1077,6 +1097,7 @@ app.include_router(mobile_chat_router, dependencies=_rbac)
 app.include_router(support_router, dependencies=_rbac)
 app.include_router(support_mobile_router, dependencies=_rbac)
 app.include_router(support_admin_router, dependencies=_rbac)
+app.include_router(client_errors_router, dependencies=_rbac)
 app.include_router(tax_uk_router, dependencies=_rbac)
 app.include_router(time_tracking_router, dependencies=_rbac)
 app.include_router(transactions_router, dependencies=_rbac)
@@ -1095,7 +1116,7 @@ _GUARDED_PREFIXES = tuple(sorted({
         commitments_router, fixed_assets_router, petty_cash_router, products_router, purchase_orders_router,
         quotes_router, recurring_router, recurring_invoices_router, reports_router, tax_ir_router, tax_uk_router,
         bank_sms_router, bank_mailbox_router, mobile_router, mobile_chat_router,
-        support_router, support_mobile_router, support_admin_router,
+        support_router, support_mobile_router, support_admin_router, client_errors_router,
         time_tracking_router, transactions_router,
     ) if r.prefix
 }))

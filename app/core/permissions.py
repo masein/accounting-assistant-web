@@ -199,6 +199,8 @@ for _m, _p in [("GET", "/support"), ("POST", "/support/messages"), ("POST", "/su
                ("POST", "/api/mobile/v1/support/messages"), ("POST", "/api/mobile/v1/support/attachments"),
                ("POST", "/api/mobile/v1/support/seen")]:
     _add(_m, _p, ANY_ROLE)
+# the page's own script errors, for the daily review: every signed-in person's page reports them (DE3)
+_add("POST", "/client-errors", ANY_ROLE)
 _add("GET", "/admin/support-desk", Perm.PLATFORM_ADMIN)
 _add("POST", "/admin/support-desk/key", Perm.PLATFORM_ADMIN)
 _add("DELETE", "/admin/support-desk", Perm.PLATFORM_ADMIN)

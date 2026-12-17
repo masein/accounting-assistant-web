@@ -54,12 +54,14 @@ from app.models.trial_balance import TrialBalance, TrialBalanceLine
 from app.models.transaction import Transaction, TransactionAttachment, TransactionLine
 from app.models.transaction_fee import PaymentMethod, TransactionFee, TransactionFeeApplication
 from app.models.user import User
+from app.models.user_problem import UserProblem
 
 __all__ = [
     "Account",
     "AccountLevel",
     "AIChatMessage",
     "AIUsageEvent",
+    "UserProblem",
     "AIChatSession",
     "AIProposal",
     "AIReviewSample",

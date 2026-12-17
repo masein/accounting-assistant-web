@@ -151,6 +151,13 @@ def _ai_usage_to_test_db(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _user_problems_to_test_db(monkeypatch):
+    """A failed request is kept through its own session too (app/services/user_problems.py, DE2)."""
+    from app.services import user_problems
+    monkeypatch.setattr(user_problems, "_session_factory", lambda: _TestSession)
+
+
+@pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
     """No test may open a real network connection. The OCR path used to post
     test images to the configured vision provider (with the developer's key

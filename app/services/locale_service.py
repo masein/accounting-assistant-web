@@ -89,6 +89,17 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def timezone_of(locale: str | None, base_currency: str | None) -> str | None:
+    """A book's IANA timezone from its locale, else its base currency's country; None if neither says."""
+    return LOCALE_TIMEZONES.get((locale or "").strip().lower()) or \
+        CURRENCY_TIMEZONES.get((base_currency or "").strip().upper())
+
+
+def today_in(tz: str | None) -> date:
+    """Today's date in the timezone `tz` (the server's local date when None), on the clock book_today reads."""
+    return _now().astimezone(ZoneInfo(tz) if tz else None).date()
+
+
 def book_timezone(db: Session) -> str | None:
     """The company's IANA timezone: from its locale, else its base currency's country; None if unknown."""
     tz = LOCALE_TIMEZONES.get(get_reporting_locale(db))
@@ -110,8 +121,7 @@ def book_timezone(db: Session) -> str | None:
 
 def book_today(db: Session) -> date:
     """Today's date where the company is (book_timezone), else the server's local date."""
-    tz = book_timezone(db)
-    return _now().astimezone(ZoneInfo(tz) if tz else None).date()
+    return today_in(book_timezone(db))
 
 
 def set_reporting_locale(db: Session, locale: str) -> str:

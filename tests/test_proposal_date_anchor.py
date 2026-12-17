@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.models.ai_accountant import AIProposal
 from app.models.transaction import Transaction, TransactionLine
 from app.services.ai_accountant.base import ToolContext
+from app.services.locale_service import book_today      # "today" is the book's day (#13), not the server's
 from app.services.ai_accountant.date_resolver import (
     has_explicit_absolute_date,
     resolve_entry_date,
@@ -112,10 +113,10 @@ class TestProposalDateAnchored:
 
     def test_today_message_uses_real_today(self, db: Session):
         # Model put a stale 2023 date; "today" in the message → real today.
-        assert self._propose(db, "300 expense from cash today", "2023-10-18") == date.today().isoformat()
+        assert self._propose(db, "300 expense from cash today", "2023-10-18") == book_today(db).isoformat()
 
     def test_no_date_message_uses_today(self, db: Session):
-        assert self._propose(db, "5000 from Acme as sales", "2026-01-05") == date.today().isoformat()
+        assert self._propose(db, "5000 from Acme as sales", "2026-01-05") == book_today(db).isoformat()
 
     def test_attachment_turn_keeps_document_date(self, db: Session):
         # A document attached this turn → keep the model's (document) date.
@@ -174,4 +175,4 @@ class TestFutureDateGuard:
         assert self._run(db, f"schedule this rent for {future}", future) == future
 
     def test_today_message_not_future(self, db: Session):
-        assert self._run(db, "pay it today", "2099-01-01") == date.today().isoformat()
+        assert self._run(db, "pay it today", "2099-01-01") == book_today(db).isoformat()

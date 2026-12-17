@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.db.seed import seed_chart_if_empty
 from app.db.tenant import use_company
+from app.services.locale_service import timezone_of, today_in
 from app.models.account import Account
 from app.models.bank_statement import BankStatement, BankStatementRow
 from app.models.commitment import CHEQUE, PENDING, RECEIVE, Commitment
@@ -74,9 +75,11 @@ def _journal(db: Session, acc: dict, on: date, description: str, lines, *, refer
 
 def seed_eval_company(db: Session, *, today: date | None = None, slug: str | None = None) -> EvalContext:
     """Create the eval company and its books; returns what scenarios refer to."""
-    today = today or date.today()
     company = Company(id=uuid.uuid4(), name="AI eval books", slug=slug or f"ai-eval-{uuid.uuid4().hex[:8]}",
                       locale="ir", base_currency="IRR", status="active", token_version=0)
+    # the book's own day, as the app dates its cards (#13): after Tehran's midnight the server's (UTC) date is
+    # still yesterday, and every "today" scenario failed between 20:30 and 24:00 UTC
+    today = today or today_in(timezone_of(company.locale, company.base_currency))
     db.add(company)
     db.commit()
     ctx = EvalContext(company_id=str(company.id), user_id=f"ai-eval-{uuid.uuid4().hex[:8]}", today=today)
@@ -165,9 +168,9 @@ AMIR_AIRBNB = "333.77"
 
 def seed_personal_books(db: Session, *, today: date | None = None, slug: str | None = None) -> EvalContext:
     from decimal import Decimal
-    today = today or date.today()
     company = Company(id=uuid.uuid4(), name="AI eval person", slug=slug or f"ai-eval-p-{uuid.uuid4().hex[:8]}",
                       locale="default", base_currency="IRR", status="active", token_version=0, kind="personal")
+    today = today or today_in(timezone_of(company.locale, company.base_currency))
     db.add(company)
     db.commit()
     ctx = EvalContext(company_id=str(company.id), user_id=f"ai-eval-p-{uuid.uuid4().hex[:8]}", today=today,

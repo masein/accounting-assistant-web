@@ -5,7 +5,6 @@ cards, and a web Cancel that reaches the server."""
 from __future__ import annotations
 
 import uuid
-from datetime import date
 from functools import partial
 
 import pytest
@@ -15,6 +14,7 @@ from app.db.tenant import use_company
 from app.models.ai_accountant import AIProposal
 from app.services.ai_accountant import guardrails
 from app.services.ai_accountant.blocks import display_date
+from app.services.locale_service import book_today
 from tests.test_ai_guardrails import D, _calls, _FakeClient, _login, _text, _txn, co  # noqa: F401  (fixture)
 
 API = "/api/mobile/v1"
@@ -49,6 +49,13 @@ def _proposal(db, co, token):
         return db.execute(select(AIProposal).where(AIProposal.confirmation_token == uuid.UUID(token))).scalars().first()
 
 
+def _book_today(db, co) -> str:
+    """The book's local day, which the tools use: the test machine's UTC date
+    is a day behind in Iran between 20:30 and 24:00 UTC."""
+    with use_company(co["cid"]):
+        return book_today(db).isoformat()
+
+
 def _draft(client, phone, scripted, amount=80_000_000, desc="Office rent", thread=None):
     scripted(_calls(_txn(amount, desc=desc)), _text("Drafted it."))
     r = client.post(f"{API}/chat", headers=phone, json={"message": f"record {desc}", "thread_id": thread})
@@ -69,7 +76,7 @@ def test_n6_a_reply_is_cards_first_then_the_words(client, db, co, phone, scripte
     assert figure["tool"] == "get_account_balance" and figure["value"] == 0 and "1110" in figure["label"]
     assert voucher["amount"] == {"value": 80_000_000, "currency": "IRR"} and voucher["title"] == "Office rent"
     # no date in the message: the tool anchors it to today, shown in the company's calendar
-    today = date.today().isoformat()
+    today = _book_today(db, co)
     assert voucher["date"] == {"iso": today, "display": display_date(today, "jalali", "en")}
     assert [(ln["account"], ln["debit"], ln["credit"]) for ln in voucher["lines"]] == [
         ("6112", 80_000_000, 0), ("1110", 0, 80_000_000)]
@@ -90,7 +97,7 @@ def test_n7_confirm_twice_then_undo(client, db, co, phone, scripted):
     assert r.status_code == 200, r.text
     posted = r.json()
     assert posted["state"] == "posted" and posted["block"]["undo_seconds"] == 120
-    assert "voucher" in posted["block"] and posted["block"]["date"]["iso"] == date.today().isoformat()
+    assert "voucher" in posted["block"] and posted["block"]["date"]["iso"] == _book_today(db, co)
     assert not (posted["block"]["voucher"] or "").startswith(posted["block"]["transaction_id"][:8])   # never an id
     again = client.post(f"{API}/proposals/{token}/confirm", headers=phone).json()
     assert again["state"] == "posted" and again["block"]["undo_seconds"] == 0

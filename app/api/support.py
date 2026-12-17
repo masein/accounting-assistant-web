@@ -4,7 +4,8 @@
   message with screenshots and what the app knew, a screenshot's upload, the replies marked seen.
 * ``/desk`` — not behind the session guard: the support desk on the owner's Mac (Nightshift) calls it with its
   desk key as a bearer token. ``hello`` (online), ``pending`` (the waiting messages, marked taken), ``reply``,
-  ``attachments/{id}`` (a screenshot's bytes). A wrong key gets a plain 404, as the bots' relay does.
+  ``attachments/{id}`` (a screenshot's bytes), ``notify`` (the desk writes first: a problem the daily review found
+  is fixed, DE5). A wrong key gets a plain 404, as the bots' relay does.
 * ``/admin/support-desk`` (the platform admin): whether a desk is connected and online, a new desk key — shown
   once, only its hash kept — or support turned off.
 
@@ -163,6 +164,11 @@ class DeskReply(BaseModel):
     text: str = Field(..., min_length=1, max_length=S.MAX_TEXT)
 
 
+class DeskNotify(BaseModel):
+    user_id: str = Field(..., max_length=64)
+    text: str = Field(..., min_length=1, max_length=S.MAX_TEXT)
+
+
 @desk_router.post("/hello")
 def desk_hello(db: Session = Depends(_desk)) -> dict:
     """The desk is online (it says so every minute); the support button shows it."""
@@ -188,6 +194,18 @@ def desk_reply(payload: DeskReply, db: Session = Depends(_desk)) -> dict:
         db.rollback()
         raise HTTPException(status_code=422, detail=str(e))
     return {"message": S.message_dict(msg)}
+
+
+@desk_router.post("/notify", status_code=201)
+def desk_notify(payload: DeskNotify, db: Session = Depends(_desk)) -> dict:
+    """The desk writes first, to a person who may never have written to support: "the problem you met on … is
+    fixed" (DE5). Their conversation is made if need be; the person sees it as any reply."""
+    try:
+        msg = S.notify(db, user_id=payload.user_id, text=payload.text)
+    except S.SupportError as e:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"message": S.message_dict(msg), "thread_id": str(msg.thread_id)}
 
 
 @desk_router.get("/attachments/{attachment_id}")

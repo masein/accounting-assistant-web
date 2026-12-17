@@ -36,7 +36,7 @@ from typing import Any
 import httpx
 from app.services.ai_usage import metered_llm, usage_from_openai
 
-from app.core.ai_runtime import resolve_active_ai_backend
+from app.core.ai_runtime import key_hint, resolve_active_ai_backend
 
 from .llm_protocol import (
     ChatMessage,
@@ -352,7 +352,7 @@ class OpenAILLMClient(LLMClient):
             if r.status_code == 401:
                 raise LLMClientError(
                     f"OpenAI-shape provider rejected the API key (401). "
-                    f"URL: {url}"
+                    f"{key_hint(cfg.get('provider'))} URL: {url}"
                 )
             if r.status_code == 403:
                 raise LLMClientError(

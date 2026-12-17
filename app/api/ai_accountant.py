@@ -622,6 +622,10 @@ async def chat(
         low = str(e).lower()
         reason = {"X-Error-Reason": "out_of_credit"} if any(
             w in low for w in ("402", "insufficient credit", "payment required", "insufficient_quota", "top up")) else {}
+        # A rejected key isn't "try again in a moment" either: it stays rejected until the owner puts in a new
+        # one (Metis, 2026-12-06 → 17: eleven days of "try again", scenario DD3).
+        if not reason and ("(401)" in low or "rejected the api key" in low):
+            reason = {"X-Error-Reason": "key_rejected"}
         raise HTTPException(status_code=502, detail=str(e), headers={"X-Error-Code": "ai_unavailable", **reason})
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e))

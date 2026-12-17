@@ -581,6 +581,15 @@ person ─► support panel ─► the server keeps it ─► POST /desk/pending
   (`POST /bots/<platform>/relay/outbox`). Update the server before the relay: an older server has no outbox, and the
   relay then asks only every five minutes.
 
+## 17. The AI provider's key
+
+The assistant's provider key lives in the server's `.env`: `METIS_API_KEY` (or `AI_API_KEY` for a custom
+provider, `ANTHROPIC_API_KEY` for Claude). A key set there wins over one saved in Settings → AI providers, so that
+page shows where the key comes from and refuses a key typed there instead of letting the next restart override it.
+To change it — a new key, or the provider rejecting the old one ("rejected the API key (401)" in the chat) — edit
+`.env` and recreate the api: `docker compose up -d api`. A provider whose key isn't in `.env` takes it from Settings,
+saved encrypted (the per-company copies older versions kept in plain text are removed by migration 092).
+
 ## Notes
 - `docker-compose.yml` (no suffix) stays the **dev** stack: it builds locally
   and bind-mounts the source for live reload. `docker-compose.prod.yml` runs the

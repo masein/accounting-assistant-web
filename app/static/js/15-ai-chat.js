@@ -1954,6 +1954,7 @@
             const err = new Error((data && typeof data.detail === 'string' && data.detail) || t('aiChatFailed'));
             err.aiUnavailable = r.headers.get('X-Error-Code') === 'ai_unavailable';
             err.outOfCredit = r.headers.get('X-Error-Reason') === 'out_of_credit';
+            err.keyRejected = r.headers.get('X-Error-Reason') === 'key_rejected';
             throw err;
           }
           sessionId = data.session_id;
@@ -1983,6 +1984,7 @@
           hideTypingIndicator(typingEl);
           // the provider's own words are technical (and English): say it plainly, keep them for whoever fixes it
           appendBubble('assistant', e.outOfCredit ? t('aiOutOfCredit') + '\n\n(' + e.message + ')'
+            : e.keyRejected ? t('aiKeyRejected') + '\n\n(' + e.message + ')'
             : e.aiUnavailable ? t('aiUnavailable') + '\n\n(' + e.message + ')' : tf('aiChatError', { message: e.message }));
           statusEl.textContent = '';
         } finally {

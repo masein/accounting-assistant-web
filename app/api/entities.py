@@ -139,23 +139,34 @@ def check_ir_ids(db: Session, national_id: str | None, economic_code: str | None
                             "national id, a person's a 10-digit national code or a 12- or 14-digit code.")
 
 
-# a foreign party's VAT number: a country's two letters, then digits (GB123456782) (#141)
-_FOREIGN_VAT = re.compile(r"(?!AE)[A-Z]{2}[0-9]")
+# A TRN typed with a country or "TRN" prefix (AE100123456700003, TRN 100123456700003) (#141)
+_TRN_PREFIX = re.compile(r"(?:AE|TRN)[:\-]?")
+# what looks like an attempt at a TRN: only digits, or 10 or more digits in a row at the start (#141)
+_TRN_LIKE = re.compile(r"[0-9]+$|[0-9]{10}")
 
 
 def check_party_trn(db: Session, tax_id: str | None) -> str | None:
-    """An Emirati company's party VAT number is a 15-digit TRN (422 otherwise),
-    returned without spaces; a foreign party's (a UK supplier under the reverse
-    charge) and other countries' party tax ids are kept as typed (#141)."""
+    """In an Emirati company, a party tax id that looks like a TRN (only digits,
+    or a leading 'AE'/'TRN' prefix) must have the TRN format, 15 digits (422
+    otherwise), and is returned as those digits, without spaces, dashes or
+    prefix. This is only a format check: it can't tell a UAE TRN from another
+    country's 15-digit number. Other tax ids (a GB reverse-charge supplier's VAT
+    number, an Indian GSTIN, a US EIN like 12-3456789) and other countries'
+    parties are kept as typed (#141)."""
     from app.api.company_profile import VAT_NUMBER_FORMATS
     from app.services.locale_service import get_reporting_locale
-    trn = re.sub(r"\s+", "", tax_id or "")
-    if not trn or get_reporting_locale(db) != "ae" or _FOREIGN_VAT.match(trn.upper()):
+    raw = re.sub(r"\s+", "", tax_id or "").upper()
+    if not raw or get_reporting_locale(db) != "ae":
         return tax_id
+    prefix = _TRN_PREFIX.match(raw)
+    body = raw[prefix.end():] if prefix else raw
     pattern, wanted = VAT_NUMBER_FORMATS["ae"]
-    if not pattern.fullmatch(trn):
+    digits = body.replace("-", "")
+    if pattern.fullmatch(digits):
+        return digits
+    if prefix or _TRN_LIKE.match(body):
         raise HTTPException(status_code=422, detail=f"The VAT number must be {wanted}.")
-    return trn
+    return tax_id
 
 
 @router.post("", response_model=EntityRead, status_code=201)

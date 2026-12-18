@@ -150,6 +150,41 @@ def test_ae_party_keeps_a_foreign_suppliers_vat_number(ae):
     assert ent.tax_id == "GB123456782"
 
 
+@pytest.mark.parametrize("tax_id", ["27AAPFU0939F1ZV", "12-3456789"])
+def test_ae_party_keeps_other_countries_tax_ids(ae, tax_id):
+    """An Indian GSTIN or a US EIN is not a TRN attempt: kept as typed (reviewer, #141)."""
+    from app.api.entities import create_entity, update_entity
+    from app.schemas.entity import EntityCreate, EntityUpdate
+    ent = create_entity(EntityCreate(name="Foreign " + tax_id, type="supplier", tax_id=tax_id), ae)
+    assert ent.tax_id == tax_id
+    assert update_entity(ent.id, EntityUpdate(tax_id=tax_id), ae).tax_id == tax_id
+
+
+@pytest.mark.parametrize("trn", ["AE100123456700003", "ae 100 123 456 700 003", "TRN 100123456700003",
+                                 "100-1234-5670-0003"])
+def test_ae_party_trn_with_prefix_or_dashes_is_cleaned(ae, trn):
+    from app.api.entities import create_entity
+    from app.schemas.entity import EntityCreate
+    assert create_entity(EntityCreate(name="Party " + trn, type="client", tax_id=trn), ae).tax_id \
+        == "100123456700003"
+
+
+@pytest.mark.parametrize("trn", ["AE10012345670000", "AE1001234567000A"])
+def test_ae_party_prefixed_bad_trn_is_refused(ae, trn):
+    from app.api.entities import create_entity
+    from app.schemas.entity import EntityCreate
+    with pytest.raises(HTTPException) as e:
+        create_entity(EntityCreate(name="Party " + trn, type="client", tax_id=trn), ae)
+    assert e.value.status_code == 422
+    assert localize_detail(e.value.detail, "ar") != e.value.detail
+
+
+def test_ae_locale_company_is_ae_whatever_its_base_currency():
+    from types import SimpleNamespace
+    from app.services.documents.branding import company_country
+    assert company_country(SimpleNamespace(locale="ae", base_currency="USD")) == "AE"
+
+
 def test_non_ae_party_tax_id_unchecked():
     db = _make_session(SEED_ACCOUNTS, _parent_code_ir, "uk")
     try:

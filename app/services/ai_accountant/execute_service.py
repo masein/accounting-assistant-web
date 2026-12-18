@@ -624,7 +624,7 @@ def _execute_create_entity(
     payload_dict = dict(proposal.tool_input)
     from app.api.entities import check_ir_ids, check_party_trn     # an Iranian party's economic code (issue #3)
     check_ir_ids(db, None, (payload_dict.get("details") or {}).get("economic_code"))
-    if (payload_dict.get("details") or {}).get("tax_id"):     # an Emirati party's TRN (#141), stored as checked
+    if (payload_dict.get("details") or {}).get("tax_id"):     # a TRN-like tax id in an AE book (#141), format-checked
         payload_dict["details"] = {**payload_dict["details"],
                                    "tax_id": check_party_trn(db, payload_dict["details"]["tax_id"])}
     try:
@@ -691,7 +691,7 @@ def _execute_update_entity(
         raise HTTPException(status_code=404, detail="Entity no longer exists.")
     from app.api.entities import check_ir_ids, check_party_trn     # an Iranian party's economic code (issue #3)
     check_ir_ids(db, None, (payload_dict.get("details") or {}).get("economic_code"))
-    if (payload_dict.get("details") or {}).get("tax_id"):     # an Emirati party's TRN (#141), stored as checked
+    if (payload_dict.get("details") or {}).get("tax_id"):     # a TRN-like tax id in an AE book (#141), format-checked
         payload_dict["details"] = {**payload_dict["details"],
                                    "tax_id": check_party_trn(db, payload_dict["details"]["tax_id"])}
 

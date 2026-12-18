@@ -23,17 +23,19 @@ TREATMENTS = ("standard", "zero_rated", "exempt", "reverse_charge")
 # The company's country (its reporting locale) → the jurisdiction of its seeded
 # rates, and the treatments its VAT law has where not all of them: Iran's VAT
 # has no reverse charge (#1).
-LOCALE_JURISDICTION = {"uk": "UK", "ir": "IR", "om": "OM"}
+LOCALE_JURISDICTION = {"uk": "UK", "ir": "IR", "om": "OM", "ae": "AE"}
 JURISDICTION_TREATMENTS = {"IR": ("standard", "zero_rated", "exempt")}
 # how a message names them to the reader
-JURISDICTION_NAMES = {"UK": "the UK", "IR": "Iran", "OM": "Oman"}
+JURISDICTION_NAMES = {"UK": "the UK", "IR": "Iran", "OM": "Oman", "AE": "the UAE"}
 # A company in these jurisdictions bills only its own country's tax codes, and
-# a code only on dates it is in force (#124; #1 is still open for UK and IR).
-OWN_CODES_ONLY = frozenset({"OM"})
+# a code only on dates it is in force (#124, #141; #1 is still open for UK and IR).
+OWN_CODES_ONLY = frozenset({"OM", "AE"})
 # Codes that carry their treatment: an Omani zero-rated or exempt supply is
 # one by its code, so it is not reported as a standard-rated supply at 0%.
 CODE_TREATMENTS = {"OM_VAT_ZERO": "zero_rated", "OM_VAT_ZERO_FOOD_2026": "zero_rated",
-                   "OM_VAT_EXEMPT": "exempt"}
+                   "OM_VAT_EXEMPT": "exempt",
+                   "AE_VAT_ZERO": "zero_rated", "AE_VAT_EXEMPT": "exempt",
+                   "AE_VAT_REVERSE_CHARGE": "reverse_charge"}
 TREATMENT_NAMES = {"standard": "The standard rate", "zero_rated": "Zero rating",
                    "exempt": "Exemption", "reverse_charge": "Reverse charge"}
 
@@ -57,6 +59,12 @@ _SEED_RATES: list[tuple[str, str, str, float, str, str | None]] = [
     ("OM_VAT_ZERO", "OM", "Oman VAT zero rate", 0.0, "2021-04-16", None),
     ("OM_VAT_EXEMPT", "OM", "Oman VAT exempt supply", 0.0, "2021-04-16", None),
     ("OM_VAT_ZERO_FOOD_2026", "OM", "Oman VAT zero rate: basic food and medicines", 0.0, "2026-10-01", None),
+    # UAE: VAT from 1 Jan 2018 (Federal Decree-Law 8/2017). A reverse-charge
+    # line (imports) carries the 5% for the notional output and input tax.
+    ("AE_VAT_STANDARD", "AE", "UAE VAT standard rate", 5.0, "2018-01-01", None),
+    ("AE_VAT_ZERO", "AE", "UAE VAT zero rate", 0.0, "2018-01-01", None),
+    ("AE_VAT_EXEMPT", "AE", "UAE VAT exempt supply", 0.0, "2018-01-01", None),
+    ("AE_VAT_REVERSE_CHARGE", "AE", "UAE VAT reverse charge", 5.0, "2018-01-01", None),
 ]
 
 

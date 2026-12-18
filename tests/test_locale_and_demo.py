@@ -242,7 +242,7 @@ class TestLocaleAndCalendarAdmin:
     def test_reporting_locale_round_trip(self, auth_client) -> None:
         r = auth_client.get("/admin/reporting-locale")
         assert r.status_code == 200
-        assert set(r.json()["supported"]) == {"default", "ir", "uk", "om"}
+        assert set(r.json()["supported"]) == {"default", "ir", "uk", "om", "ae"}
 
         # Each supported value must round-trip.
         for value in ("ir", "uk", "default"):

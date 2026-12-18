@@ -604,6 +604,8 @@
     body[data-locale="uk"] .ir-col { display: none; }
     /* An Omani company sees none of Iran's fields: Moadian columns, economic code, national ID, province, Sayad (#124) */
     body[data-locale="om"] .ir-col, body[data-locale="om"] .not-om { display: none; }
+    /* nor does an Emirati one (#141) */
+    body[data-locale="ae"] .ir-col, body[data-locale="ae"] .not-om { display: none; }
     #inv-items-table .il-code, #inv-items-table .il-treat { width: 100%; }
     .ccy-badge {
       display: inline-block;

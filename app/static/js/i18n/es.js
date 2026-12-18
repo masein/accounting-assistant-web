@@ -2004,6 +2004,7 @@ window.I18N_PACKS.es = Object.assign({
         companiesLocaleUk: 'Reino Unido (GBP)',
         companiesLocaleIr: 'Irán (IRR)',
         companiesLocaleOm: 'Omán (OMR)',
+        companiesLocaleAe: 'EAU (AED)',
         companiesLocaleDefault: 'Predeterminado',
         xiPickFile: 'Elige primero un archivo de Excel.',
         xiUploading: 'Subiendo y leyendo el archivo…',
@@ -2457,6 +2458,7 @@ window.I18N_PACKS.es = Object.assign({
         // Configuración de configuración regional / calendario
         localeUkOption: 'Reino Unido — FRS 102 Sección 1A',
         localeOmOption: 'Omán (estilo NIIF)',
+        localeAeOption: 'EAU (estilo NIIF)',
         demoSectionTitle: 'Restablecer y cargar datos de demostración por configuración regional',
         demoSectionDesc: 'Borra la base de datos, siembra el plan de cuentas correspondiente a la configuración regional y publica ~25 asientos cubriendo dos años fiscales (el anterior y el actual) para que los estados financieros tengan cifras realistas. Esto elimina las transacciones actuales.',
         btnResetDemoIr: 'Restablecer y cargar demo de Irán',

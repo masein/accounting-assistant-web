@@ -2004,6 +2004,7 @@ window.I18N_PACKS.ar = Object.assign({
         companiesLocaleUk: 'المملكة المتحدة (GBP)',
         companiesLocaleIr: 'إيران (IRR)',
         companiesLocaleOm: 'عُمان (OMR)',
+        companiesLocaleAe: 'الإمارات (AED)',
         companiesLocaleDefault: 'افتراضي',
         xiPickFile: 'اختر ملف Excel أولاً.',
         xiUploading: 'جارٍ رفع الملف وقراءته…',
@@ -2457,6 +2458,7 @@ window.I18N_PACKS.ar = Object.assign({
         // إعدادات اللغة والتقويم
         localeUkOption: 'المملكة المتحدة — FRS 102 القسم 1A',
         localeOmOption: 'عُمان (على نمط المعايير الدولية IFRS)',
+        localeAeOption: 'الإمارات (على نمط المعايير الدولية IFRS)',
         demoSectionTitle: 'إعادة الضبط وتحميل بيانات العرض حسب اللغة',
         demoSectionDesc: 'تُمحى قاعدة البيانات، ويُنشَأ دليل الحسابات الإقليمي، وتُسجَّل ~25 قيدًا تمتد على سنتين ماليتين (السابقة والحالية) لتحتوي القوائم المالية على أرقام واقعية. يحذف ذلك المعاملات الحالية.',
         btnResetDemoIr: 'إعادة الضبط وتحميل عرض إيران',

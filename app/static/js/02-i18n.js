@@ -2053,6 +2053,7 @@
         companiesLocaleUk: 'UK (GBP)',
         companiesLocaleIr: 'Iran (IRR)',
         companiesLocaleOm: 'Oman (OMR)',
+        companiesLocaleAe: 'UAE (AED)',
         companiesLocaleDefault: 'Default',
         xiPickFile: 'Choose an Excel file first.',
         xiUploading: 'Uploading and reading the file…',
@@ -2665,6 +2666,7 @@
         // Locale / calendar settings
         localeUkOption: 'UK FRS 102 Section 1A',
         localeOmOption: 'Oman (IFRS-style)',
+        localeAeOption: 'UAE (IFRS-style)',
         demoSectionTitle: 'Reset and load locale demo data',
         demoSectionDesc: "Wipes the database, seeds the locale's chart of accounts, and posts ~25 journal entries spanning the prior and current fiscal year so the financial statements have realistic numbers. This deletes existing transactions.",
         btnResetDemoIr: 'Reset & load Iran demo',
@@ -3469,6 +3471,7 @@
       setOption('reporting-locale-select', 'ir', 'localeIrOption');
       setOption('reporting-locale-select', 'uk', 'localeUkOption');
       setOption('reporting-locale-select', 'om', 'localeOmOption');
+      setOption('reporting-locale-select', 'ae', 'localeAeOption');
       setText('reporting-locale-save-btn', 'btnSaveLocale');
       setLabel('display-calendar-select', 'displayCalendarLabel');
       setOption('display-calendar-select', 'gregorian', 'calendarGregorian');

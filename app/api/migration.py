@@ -217,8 +217,10 @@ def migration_pending_resolve(
                 detail={"message": "Unknown fields", "fields": bad,
                         "allowed": sorted(allowed)},
             )
-        from app.api.entities import check_ir_ids     # an Iranian party's economic code (issue #3)
+        from app.api.entities import check_ir_ids, check_party_trn     # an Iranian party's economic code (issue #3)
         check_ir_ids(db, None, fields.get("economic_code"))
+        if fields.get("tax_id"):     # a TRN-like tax id in an AE book (#141), format-checked
+            fields = {**fields, "tax_id": check_party_trn(db, fields["tax_id"])}
         _apply_details(entity, fields, only_blank=False)
         db.flush()
     missing = mig.missing_entity_fields(entity) if entity is not None else []

@@ -15,9 +15,9 @@ from app.db.tenant import tenant_bypass, use_company
 from app.models.company import Company
 from app.models.user import User
 
-SUPPORTED_LOCALES = {"uk", "ir", "om", "default"}
+SUPPORTED_LOCALES = {"uk", "ir", "om", "ae", "default"}
 # a company's base currency when none is given
-LOCALE_CURRENCIES = {"uk": "GBP", "om": "OMR"}
+LOCALE_CURRENCIES = {"uk": "GBP", "om": "OMR", "ae": "AED"}
 SUPPORTED_KINDS = {"business", "personal"}
 
 

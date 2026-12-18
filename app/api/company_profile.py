@@ -23,8 +23,9 @@ from app.services.audit_service import log_audit_event
 router = APIRouter(prefix="/admin/company-profile", tags=["company-profile"])
 
 # A company's own VAT number, by its country: Oman's VATIN is OM + 10 digits,
-# with no published check digit (#124).
-VAT_NUMBER_FORMATS = {"om": (re.compile(r"OM\d{10}"), "OM followed by 10 digits, e.g. OM1100000300")}
+# with no published check digit (#124); the UAE's TRN is exactly 15 digits (#141).
+VAT_NUMBER_FORMATS = {"om": (re.compile(r"OM\d{10}"), "OM followed by 10 digits, e.g. OM1100000300"),
+                      "ae": (re.compile(r"[0-9]{15}"), "a 15-digit TRN, e.g. 100123456700003")}
 
 UPLOADS_DIR = Path(__file__).resolve().parents[1] / "uploads"
 _ALLOWED_IMG = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}

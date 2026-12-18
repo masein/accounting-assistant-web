@@ -339,8 +339,8 @@
         document.querySelectorAll('.uk-only').forEach((el) => { el.style.display = coLocale === 'uk' ? '' : 'none'; });
         // Iran's cheque registry (Sayad) and the like: everywhere but a UK company
         document.querySelectorAll('.not-uk').forEach((el) => { el.style.display = coLocale === 'uk' ? 'none' : ''; });
-        // An Omani company's IBAN is just that: no Iranian شبا in its label (#124; .not-om fields hide in CSS)
-        if (coLocale === 'om') document.querySelectorAll('[data-i18n="cpIban"]').forEach((el) => {
+        // An Omani or Emirati company's IBAN is just that: no Iranian شبا in its label (#124, #141; .not-om fields hide in CSS)
+        if (coLocale === 'om' || coLocale === 'ae') document.querySelectorAll('[data-i18n="cpIban"]').forEach((el) => {
           el.dataset.i18n = 'cpIbanOm'; el.textContent = t('cpIbanOm');
         });
         // Signed in with a recovery code (login page) → say how many are left.

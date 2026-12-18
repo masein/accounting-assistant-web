@@ -56,8 +56,8 @@ def _profile(db: Session) -> CompanyProfile | None:
     return db.execute(select(CompanyProfile)).scalars().first()
 
 
-# The country as the app reads it (locale_service): locale, else base currency; UAE books are "default" (#142).
-_LOCALE_COUNTRIES = {"om": "OM", "uk": "GB", "ir": "IR"}
+# The country as the app reads it (locale_service): locale, else base currency (#142); UAE books are "ae" (#141).
+_LOCALE_COUNTRIES = {"om": "OM", "uk": "GB", "ir": "IR", "ae": "AE"}
 _CURRENCY_COUNTRIES = {"OMR": "OM", "AED": "AE", "GBP": "GB"}
 
 

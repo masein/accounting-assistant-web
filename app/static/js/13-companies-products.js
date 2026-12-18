@@ -117,12 +117,12 @@
     }
 
     (function wireCompaniesConsole() {
-      // Default the base-currency dropdown from the chosen locale (uk→GBP, om→OMR, else IRR).
+      // Default the base-currency dropdown from the chosen locale (uk→GBP, om→OMR, ae→AED, else IRR).
       const coLocale = document.getElementById('co-locale');
       const coCurrency = document.getElementById('co-currency');
       const syncCoCurrency = () => {
         if (!coLocale || !coCurrency) return;
-        coCurrency.value = ({ uk: 'GBP', om: 'OMR' })[coLocale.value] || 'IRR';
+        coCurrency.value = ({ uk: 'GBP', om: 'OMR', ae: 'AED' })[coLocale.value] || 'IRR';
       };
       if (coLocale) coLocale.addEventListener('change', syncCoCurrency);
       syncCoCurrency();

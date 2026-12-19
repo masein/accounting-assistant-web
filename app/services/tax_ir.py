@@ -176,9 +176,10 @@ def _season_invoices(db: Session, s: Season) -> list[Invoice]:
 
 
 def _season_returns(db: Session, s: Season) -> list[CreditNote]:
+    from app.services.credit_note_vat import on_live_invoice
     return db.execute(
         select(CreditNote).where(CreditNote.date >= s.start, CreditNote.date <= s.end,
-                                 CreditNote.note_type == "reduction")
+                                 CreditNote.note_type == "reduction", on_live_invoice())
         .order_by(CreditNote.date)
     ).scalars().all()
 

@@ -489,3 +489,24 @@ def test_tax_summary_takes_back_the_vat_the_credit_notes_posted(db, ir_api, base
     assert after["output_tax"] - before["output_tax"] == 0
     assert after["by_rate"]["10"]["output"] - before.get("by_rate", {}).get("10", {}).get("output", 0) == 0
     assert after["output_tax"] == ret["output_vat"] and reversed_ == inv["tax_total"]
+
+
+def test_voiding_a_credited_invoice_takes_its_credit_notes_off_the_return(db, ir_api):
+    """Bug #118: void reverses the invoice's credit-note entries, so the season
+    return and the tax summary must drop the notes as they drop the invoice."""
+    c, cid = ir_api
+    q = f"/reports/tax-summary?from={_j(1405, 5, 1).isoformat()}&to={_j(1405, 6, 31).isoformat()}"
+    ret0, sum0 = c.get("/tax/ir/vat-return?year=1405&season=2").json(), c.get(q).json()
+    inv = _api_invoice(c, 1_000_000, "PVOID")                    # VAT 100,000
+    _api_credit(c, inv, 110_000)                                 # 10,000 VAT back
+    assert c.get("/tax/ir/vat-return?year=1405&season=2").json()["sales"]["returns_vat"] == 10_000
+    assert c.post(f"/invoices/{inv['id']}/void", json={}).status_code == 200
+    ret, summ = c.get("/tax/ir/vat-return?year=1405&season=2").json(), c.get(q).json()
+    assert ret["sales"]["returns_vat"] == ret0["sales"]["returns_vat"] == 0
+    assert ret["sales"]["returns_base"] == 0 and ret["net"] == ret0["net"]
+    assert ret["reconciliation"]["matches"] is True
+    assert summ["output_tax"] == sum0["output_tax"] and summ["net_tax"] == sum0["net_tax"]
+    with use_company(cid):
+        rep = tax_ir.quarterly_report(db, SUMMER_1405)
+    assert all(r["returns_vat"] == 0 for r in rep["sales"])
+    assert _vat_ledger(db, cid, "PVOID")[1] == 0                 # the books: nothing left in output VAT

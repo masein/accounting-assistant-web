@@ -437,9 +437,9 @@
           const div = document.createElement('div');
           div.className = 'panel';
           div.style.cssText = 'padding:0.6rem;text-align:center;';
-          const displayVal = typeof k.value === 'number' ? fmtNum(k.value) : k.value;
+          const displayVal = k.unit ? formatMoney(k.value, ccy) + (k.unit === ccy ? '' : '/' + t('monthsShort')) : k.value;
           div.innerHTML = `<div style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(localizeDynamicText(k.label))}</div>
-            <div style="font-size:1.1rem;font-weight:700;color:${k.color};">${displayVal} ${k.unit}</div>`;
+            <div style="font-size:1.1rem;font-weight:700;color:${k.color};">${escapeHtml(displayVal)}</div>`;
           kpiGrid.appendChild(div);
         });
 
@@ -455,13 +455,13 @@
         });
 
         // AR/AP
-        document.getElementById('ceo-ar').textContent = fmtNum((d.accounts_receivable || 0)) + ' ' + ccy;
-        document.getElementById('ceo-ap').textContent = fmtNum((d.accounts_payable || 0)) + ' ' + ccy;
+        document.getElementById('ceo-ar').textContent = formatMoney(d.accounts_receivable || 0, ccy);
+        document.getElementById('ceo-ap').textContent = formatMoney(d.accounts_payable || 0, ccy);
 
         // Balance sheet summary
-        document.getElementById('ceo-assets').textContent = fmtNum((d.total_assets || 0));
-        document.getElementById('ceo-liabilities').textContent = fmtNum((d.total_liabilities || 0));
-        document.getElementById('ceo-equity').textContent = fmtNum((d.total_equity || 0));
+        document.getElementById('ceo-assets').textContent = formatAmount(d.total_assets || 0, ccy);
+        document.getElementById('ceo-liabilities').textContent = formatAmount(d.total_liabilities || 0, ccy);
+        document.getElementById('ceo-equity').textContent = formatAmount(d.total_equity || 0, ccy);
 
         // Charts
         if (typeof Chart !== 'undefined') {

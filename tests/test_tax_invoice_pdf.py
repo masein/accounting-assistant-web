@@ -54,7 +54,7 @@ def test_ar_label_pack_and_digit_policy():
     assert LB.labels_for("ar") is LB.AR and LB.labels_for("ir") is LB.FA and LB.labels_for("uk") is LB.EN
     assert F.is_rtl("ar") and F.fmt_money(Decimal("1234.5"), "OMR", "ar") == "1,234.500 OMR"
     assert F.fmt_date(date(2026, 12, 1), "ar") == "2026-12-01" and F.fmt_digits("2.5", "ar") == "2.5"
-    assert F.fmt_money(2500000, "IRR", "ir") == "۲,۵۰۰,۰۰۰ ﷼"
+    assert F.fmt_money(2500000, "IRR", "ir") == "۲٬۵۰۰٬۰۰۰ ریال"
     assert set(LB.STATUS_AR) == set(LB.STATUS)                  # every status in Arabic
     for k in LB.STATUS:
         assert LB.status_label(k, "bilingual") == f"{LB.STATUS[k][0]} / {LB.STATUS_AR[k]}"
@@ -82,7 +82,7 @@ def test_bilingual_ae_invoice_shows_english_and_arabic_labels(Session):
     assert "<h1>Tax Invoice / فاتورة ضريبية</h1>" in html
     for k in ("subtotal", "tax", "amount_payable"):
         assert f"{LB.EN[k]} / {LB.AR[k]}" in text
-    assert FIG.format("د.إ5.00") in html
+    assert FIG.format("5.00 AED") in html
 
 
 def test_ae_and_om_companies_on_default_locale_get_a_tax_invoice(Session):
@@ -111,7 +111,7 @@ def test_persian_invoice_html_is_unchanged_by_the_arabic_isolation(Session):
     html, text = _html(Session(), "ir", "IRR", tax_id="411111111111", number="INV-12",
                        unit_price=Decimal("2500000"), net=Decimal("2500000"), total=Decimal("2725000"), rate=9)
     assert "<bdi" not in html and "&#x2066;" not in html and 'lang="fa"' in html
-    assert "<span>۲۲۵,۰۰۰ ﷼</span>" in html and '<span class="val">۲,۷۲۵,۰۰۰ ﷼</span>' in html
+    assert "<span>۲۲۵٬۰۰۰ ریال</span>" in html and '<span class="val">۲٬۷۲۵٬۰۰۰ ریال</span>' in html
     assert "counter(page, persian)" in html
     assert "<h1>فاکتور</h1>" in html
 

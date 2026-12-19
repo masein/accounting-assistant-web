@@ -9,9 +9,13 @@ from datetime import date, datetime
 
 _PERSIAN_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
+# How a currency shows, as js/02b-money.js SYMBOLS (#143): £/$/€ before («£12.50»), others after («12 AED»).
 CURRENCY_SYMBOL = {
-    "GBP": "£", "USD": "$", "EUR": "€", "IRR": "﷼", "AED": "د.إ", "TRY": "₺",
+    "IRR": "ریال", "IRT": "تومان", "USD": "$", "EUR": "€", "GBP": "£", "AED": "AED", "TRY": "₺",
 }
+_LEADING_SYMBOLS = ("$", "€", "£", "¥")  # as js/02b-money.js LEADING
+_PERSIAN_LOCALES = ("ir", "fa")  # Persian is «ir» on a document, «fa» on a screen
+_RTL_LOCALES = _PERSIAN_LOCALES + ("ar",)
 # Currency words for English amount-in-words.
 _CCY_WORD_EN = {
     "GBP": "pounds", "USD": "dollars", "EUR": "euros", "IRR": "rials",
@@ -27,31 +31,37 @@ _MINOR_WORD_AR = {"OMR": "بيسة", "AED": "فلس", "GBP": "بنس", "USD": "�
 
 
 def fmt_amount(amount, currency: str | None, locale: str | None = None) -> str:
-    """A grouped amount with its currency's places, no symbol: «1,234.56»,
-    «۲,۵۰۰,۰۰۰» (rials have none). It was int(round()): pence went."""
+    """A grouped amount with its currency's places, no symbol, as js/02b-money.js (#143):
+    «1,234.56», «۲٬۵۰۰٬۰۰۰», «⁦-9,392.00⁩» in ar, «⁦−۹٬۳۹۲٫۰۰⁩» in fa. It was int(round()): pence went."""
+    return _fmt_signed(amount, currency, locale)
+
+
+def _fmt_signed(amount, currency: str | None, locale: str | None, symbol: str = "") -> str:
     from app.core.money import exponent, quantize, to_decimal
     try:
         v = to_decimal(amount or 0)
     except ValueError:
         v = to_decimal(0)
     places = exponent(currency) if currency else 0
-    q = quantize(v, currency) if currency else int(round(float(v)))
-    text = f"{q:,.{places}f}" if places else f"{int(q):,}"
+    q = to_decimal(quantize(v, currency)) if currency else to_decimal(int(round(float(v))))
+    text = f"{abs(q):,.{places}f}"
     if persian_digits(locale):
-        # the grouping comma as Persian documents have always printed it; the
-        # Persian decimal mark only where there are pence
-        text = to_persian_digits(text.replace(".", "٫"))
+        text = to_persian_digits(text.replace(",", "٬").replace(".", "٫"))
+    text = symbol + text
+    if q < 0:
+        minus = "−" if persian_digits(locale) else "-"
+        text = f"\u2066{minus}{text}\u2069" if is_rtl(locale) else f"-{text}"
     return text
 
 
 def is_rtl(locale: str | None) -> bool:
     """The document's layout runs right to left: Persian and Arabic."""
-    return (locale or "").lower() in ("ir", "ar")
+    return (locale or "").lower() in _RTL_LOCALES
 
 
 def persian_digits(locale: str | None) -> bool:
     """Persian figures (۰-۹) and Jalali dates: Persian only, not Arabic (#142)."""
-    return (locale or "").lower() == "ir"
+    return (locale or "").lower() in _PERSIAN_LOCALES
 
 
 def to_persian_digits(text: str) -> str:
@@ -69,18 +79,12 @@ def fmt_digits(text: str, locale: str | None) -> str:
 
 def fmt_money(amount, currency: str | None, locale: str | None) -> str:
     """Thousands-grouped amount with the currency symbol and the currency's
-    places («£1,234.56»); Persian digits for ir."""
+    places, as formatMoney(…, {symbol: true}) (#143): «£1,234.56», «⁦-£9,392.00⁩», «1,050.00 AED»."""
     ccy = (currency or "").upper()
-    grouped = fmt_amount(amount, ccy or None, locale)
     symbol = CURRENCY_SYMBOL.get(ccy, ccy)
-    if is_rtl(locale):
-        # symbol trails the number in RTL
-        return f"{grouped} {symbol}".strip()
-    # symbol leads for £/$/€, trails for ISO codes
-    if symbol and symbol != ccy:
-        neg = grouped.startswith("-")
-        return ("-" if neg else "") + f"{symbol}{grouped.lstrip('-')}"
-    return f"{grouped} {ccy}".strip()
+    if symbol in _LEADING_SYMBOLS:
+        return _fmt_signed(amount, ccy, locale, symbol)
+    return f"{fmt_amount(amount, ccy or None, locale)} {symbol}".strip()
 
 
 def _to_date(d) -> date | None:

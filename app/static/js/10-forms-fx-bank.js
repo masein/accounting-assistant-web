@@ -19,7 +19,7 @@
         // company's lists (an Iranian invoice offered UK_VAT_STANDARD); a
         // jurisdiction the company added itself still shows.
         const own = ownJurisdiction();
-        const seeded = ['IR', 'UK', 'OM'];
+        const seeded = ['IR', 'UK', 'OM', 'AE'];
         const rates = (await res.json()).filter(r => {
           const j = String(r.jurisdiction || '').toUpperCase();
           return !own || j === own || !seeded.includes(j);

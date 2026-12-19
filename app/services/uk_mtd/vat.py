@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.credit_note import CreditNote
 from app.models.invoice import Invoice
-from app.services.credit_note_vat import posted_vats
+from app.services.credit_note_vat import on_live_invoice, posted_vats
 from app.services.tax_ir import _share
 from app.services.tax_service import _line_tax, _notional_tax, half_even_vat
 from app.services.uk_mtd.periods import VatPeriod
@@ -74,7 +74,7 @@ def vat_return(db: Session, period: VatPeriod, *, currency: str) -> dict[str, An
             box1 += s["reverse"]          # the customer accounts for the supplier's VAT
             box7 += s["base"]
     notes = db.execute(select(CreditNote).where(CreditNote.date >= period.start, CreditNote.date <= period.end,
-                                                CreditNote.note_type == "reduction")).scalars().all()
+                                                CreditNote.note_type == "reduction", on_live_invoice())).scalars().all()
     posted = posted_vats(db, notes)      # the VAT each note's entry reversed (issue #39)
     for cn in notes:
         if (cn.currency or currency).upper() != currency:

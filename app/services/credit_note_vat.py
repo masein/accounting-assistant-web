@@ -11,13 +11,24 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.money import plain
 from app.models.account import Account
 from app.models.credit_note import CreditNote
+from app.models.invoice import VOID_STATUSES, Invoice
 from app.models.transaction import TransactionLine
+
+
+def on_live_invoice():
+    """The filter for reduction notes a VAT return counts: not those of a
+    voided or canceled invoice — voiding reverses the notes' entries with the
+    invoice's, so both leave the return (issue #118). A note with no invoice
+    stays."""
+    return or_(CreditNote.invoice_id.is_(None),
+               ~select(Invoice.id).where(Invoice.id == CreditNote.invoice_id,
+                                         Invoice.status.in_(VOID_STATUSES)).exists())
 
 
 def posted_vats(db: Session, notes: list[CreditNote]) -> dict[Any, int]:

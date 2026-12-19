@@ -58,7 +58,7 @@ def test_a_statement_is_emailed_with_its_pdf_and_balance(co, db, mailbox):
     assert msg["To"] == "accounts@aria.example"
     body = msg.get_body(preferencelist=("plain",)).get_content()
     plain_digits = body.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
-    assert "3,000,000" in plain_digits                                            # the balance: 5m invoiced − 2m paid
+    assert "3٬000٬000" in plain_digits                                            # the balance: 5m invoiced − 2m paid
     assert "Thanks for your business." in body
     (name, ctype), = _attachments(msg)
     assert ctype == "application/pdf" and name.startswith("statement-Aria_Trading-2026-01-01-2026-06-30")

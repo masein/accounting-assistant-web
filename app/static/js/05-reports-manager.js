@@ -136,6 +136,7 @@
         const kpiValueHtml = (k) => {
           const unit = String(k.unit || '');
           if (k.value == null || !/^[A-Z]{3}$/.test(unit)) return escapeHtml(formatKpiValue(k.value, k.unit));
+          if (MoneyFmt.symbolLeads(unit)) return `<span class="kpi-num">${escapeHtml(formatMoney(k.value, unit))}</span>`;
           return `<span class="kpi-num">${escapeHtml(formatAmount(k.value, unit))}</span> <span class="kpi-unit">${escapeHtml(unit)}</span>`;
         };
         kpiGrid.innerHTML = (data.kpis || []).map(k => `

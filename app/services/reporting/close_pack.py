@@ -298,7 +298,7 @@ def recent_months(db: Session, lang: str, n: int = 12) -> list[dict]:
 
 def _money(v: int, m: Month) -> str:
     text = grouped(v)
-    return persian_figures(text, thousands=",") if m.lang == "fa" else text
+    return persian_figures(text, thousands="٬") if m.lang == "fa" else text
 
 
 def _n(v, m: Month) -> str:

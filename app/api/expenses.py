@@ -172,6 +172,12 @@ def write_settings(payload: ExpenseSettingsPayload, db: Session = Depends(get_db
 def create_mileage(payload: MileageCreate, db: Session = Depends(get_db)) -> dict:
     """Create a mileage claim. amount = round(distance · rate). Below the
     approval threshold it posts immediately; above it, it's routed for approval."""
+    restricted, own = _expense_own_scope()
+    # A self-service caller claims at the company's rate, unit and currency.
+    # (Their own rate was honoured: 10 km at 999,999 posted 9,999,990 — #152.)
+    if restricted and (payload.rate is not None or payload.unit is not None or payload.currency is not None):
+        raise HTTPException(status_code=403, detail="Mileage is claimed at the company rate — "
+                                                    "you can't set the rate, unit or currency.")
     settings = get_expense_settings(db)
     rate = float(payload.rate) if payload.rate is not None else float(settings["mileage_rate"])
     unit = (payload.unit or settings["mileage_unit"])
@@ -183,7 +189,6 @@ def create_mileage(payload: MileageCreate, db: Session = Depends(get_db)) -> dic
     # A self-service caller claims for themselves only — their linked employee
     # record, under its own name. (Anyone could claim for anyone, and below the
     # threshold the claim posted straight away.)
-    restricted, own = _expense_own_scope()
     if restricted:
         if not own:
             raise HTTPException(status_code=403, detail="Your account isn't linked to an employee record — "

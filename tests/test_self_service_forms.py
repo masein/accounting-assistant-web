@@ -91,6 +91,26 @@ def test_an_employee_claims_only_their_own_mileage(people, db):
     assert r.status_code == 201 and r.json()["entity_id"] == p["reza"]["id"]
 
 
+def test_an_employee_cannot_set_their_own_mileage_rate_unit_or_currency(people, db):
+    """#152: rate/unit/currency on a self-service claim were honoured — 10 km at
+    an employee-chosen 999,999 posted 9,999,990 instead of 50,000 (threshold 0)."""
+    p = people
+    emp = p["session"]("employee", entity_id=p["sara"]["id"])
+    for override in ({"rate": 999_999}, {"rate": 5_000}, {"unit": "mile"}, {"currency": "USD"}):
+        r = emp.post("/expenses/mileage", json={"claim_date": "2026-09-01", "distance": 10, **override})
+        assert r.status_code == 403, (override, r.text)
+    with use_company(p["cid"]):
+        assert db.execute(select(MileageClaim)).scalars().all() == []                  # nothing posted
+    r = emp.post("/expenses/mileage", json={"claim_date": "2026-09-01", "distance": 10})
+    assert r.status_code == 201, r.text
+    assert (r.json()["rate"], r.json()["unit"], r.json()["amount"]) == (5_000, "km", 50_000)   # the company's
+    # the owner may still set a claim's rate
+    owner = p["session"]()
+    r = owner.post("/expenses/mileage", json={"entity_id": p["reza"]["id"], "claim_date": "2026-09-01",
+                                              "distance": 10, "rate": 6_000})
+    assert r.status_code == 201 and r.json()["amount"] == 60_000
+
+
 def test_who_may_use_the_pickers():
     from app.core.auth import SessionUser
     from app.core.permissions import user_can_access

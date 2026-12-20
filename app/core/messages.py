@@ -511,6 +511,7 @@ EXACT: dict[str, dict[str, str]] = {
     'You can only claim your own mileage.': {"fa": 'فقط می\u200cتوانید ایاب و ذهاب خودتان را درخواست کنید.', "es": 'Solo puedes reclamar tu propio kilometraje.', "ar": 'يمكنك المطالبة بمسافتك فقط.'},
     'The mileage unit is mile or km.': {"fa": 'واحد مسافت باید مایل یا کیلومتر باشد.', "es": 'La unidad de distancia es milla o km.', "ar": 'وحدة المسافة هي الميل أو الكيلومتر.'},
     "Your account isn't linked to an employee record — ask the owner to link it before claiming.": {"fa": 'حساب شما به پرونده کارمندی متصل نیست؛ از مالک بخواهید پیش از درخواست، آن را متصل کند.', "es": 'Tu cuenta no está vinculada a un empleado: pide al propietario que la vincule antes de reclamar.', "ar": 'حسابك غير مرتبط بسجل موظف — اطلب من المالك ربطه قبل المطالبة.'},
+    "Mileage is claimed at the company rate — you can't set the rate, unit or currency.": {"fa": 'ایاب و ذهاب با نرخ شرکت درخواست می\u200cشود؛ نمی\u200cتوانید نرخ، واحد یا ارز را تعیین کنید.', "es": 'El kilometraje se reclama a la tarifa de la empresa: no puedes fijar la tarifa, la unidad ni la moneda.', "ar": 'تُطلب المسافة بسعر الشركة — لا يمكنك تحديد السعر أو الوحدة أو العملة.'},
     'Snapshot not found': {"fa": 'نسخه پیدا نشد', "es": 'Instantánea no encontrada', "ar": 'اللقطة غير موجودة'},
     'An asset needs a name.': {"fa": 'نام دارایی را وارد کنید.', "es": 'Un activo necesita un nombre.', "ar": 'يحتاج الأصل إلى اسم.'},
     'Asset not found': {"fa": 'دارایی پیدا نشد', "es": 'Activo no encontrado', "ar": 'الأصل غير موجود'},

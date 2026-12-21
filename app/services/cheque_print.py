@@ -193,10 +193,10 @@ def cheque_values(db: Session, row, *, payee: str | None = None, national_id: st
             "national_id": to_persian_digits(nid or ""),
             "amount_words": amount_in_words(amount, ccy, "ir"),
             # guards either side: nothing can be written in front of or after the figures
-            "amount": "#" + grouped_fa(amount) + "#",
+            "amount": "#" + grouped_fa(amount).replace(",", "٬") + "#",  # «٬» (#143, option B)
         }
-    from app.services.documents.formatting import CURRENCY_SYMBOL
-    symbol = CURRENCY_SYMBOL.get(ccy, ccy + " ")
+    from app.services.documents.formatting import CURRENCY_SYMBOL, _LEADING_SYMBOLS
+    symbol = CURRENCY_SYMBOL.get(ccy, ccy) + ("" if CURRENCY_SYMBOL.get(ccy) in _LEADING_SYMBOLS else " ")
     return {
         "date": when.strftime("%d/%m/%Y"),
         "payee": name,

@@ -258,7 +258,7 @@ def _num(v, lang: str) -> str:
         return to_persian_digits(v) if lang == "fa" else v
     text = grouped(abs(v))
     text = f"({text})" if v < 0 else text
-    return persian_figures(text, thousands=",") if lang == "fa" else text
+    return persian_figures(text, thousands="٬") if lang == "fa" else text
 
 
 def render_pdf(db: Session, tabs: list[Table], meta: dict, *, cover: dict | None = None,

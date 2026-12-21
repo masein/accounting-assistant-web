@@ -438,13 +438,7 @@
     // Sums of typed amounts, free of binary noise (0.1 + 0.2): to 4 places, as the books keep them.
     function addMoney(a, b) { return Math.round((Number(a) + Number(b)) * 10000) / 10000; }
     // A currency's places (ISO 4217; rials none, dinars 3), as app/core/money.py.
-    function moneyPlaces(ccy) {
-      const c = String(ccy || currencyUnit()).toUpperCase();
-      if (['IRR', 'IRT', 'JPY', 'KRW', 'VND', 'CLP', 'ISK', 'PYG', 'UGX', 'XAF', 'XOF', 'XPF', 'BIF', 'DJF',
-           'GNF', 'KMF', 'RWF', 'VUV'].includes(c)) return 0;
-      if (['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND'].includes(c)) return 3;
-      return 2;
-    }
+    function moneyPlaces(ccy) { return MoneyFmt.places(ccy || currencyUnit()); }
     // A figure the page works out (a line's total, its VAT), half-up to the currency's places, as the server.
     function roundMoney(v, ccy) {
       const f = Math.pow(10, moneyPlaces(ccy));
@@ -455,16 +449,11 @@
     // pounds, rials as before (docs/PLAN_PENCE.md, P5). ``ccy`` defaults to the company's
     // currency; a unit price's extra places stay («0.125»). Counts, percentages and
     // chart axes keep formatNum.
+    // A thin wrapper around js/02b-money.js (#143): to the 4 places the books keep, the currency's at least.
     function formatAmount(n, ccy) {
-      const v = Number(n == null || n === '' ? 0 : n);
-      const places = moneyPlaces(ccy);
-      if (!places || !isFinite(v) || Math.abs(v) >= 1e21) return formatNum(isFinite(v) ? v : n);
-      // to the 4 places the books keep (a sum made here carries float noise: 59849.020000000004),
-      // then the currency's places at least: 0.125 stays, 950 is 950.00
-      let s = v.toFixed(4);
-      while (s.endsWith('0') && s.length - s.indexOf('.') - 1 > places) s = s.slice(0, -1);
-      return formatNum(s === '-' + (0).toFixed(places) ? (0).toFixed(places) : s);
+      return MoneyFmt.formatMoney(n == null || n === '' ? 0 : n, ccy || currencyUnit(), _uiLang(), { maxPlaces: 4 });
     }
+    function _uiLang() { return typeof currentLanguage !== 'undefined' ? currentLanguage : 'en'; }
     // Fetched once per page load (sign-in; a dashboard opened while that is out
     // shares it) — the dashboards used to refetch it on every open. Saving it
     // in Settings updates the cached value; ``force`` refetches.
@@ -510,15 +499,7 @@
     }
 
     // Map ISO code → short symbol for inline display.
-    const CURRENCY_SYMBOLS = {
-      IRR: '\u0631\u06cc\u0627\u0644', // ریال
-      IRT: '\u062a\u0648\u0645\u0627\u0646', // تومان
-      USD: '$',
-      EUR: '\u20ac',
-      GBP: '\u00a3',
-      AED: 'AED',
-      TRY: '\u20ba',
-    };
+    const CURRENCY_SYMBOLS = MoneyFmt.SYMBOLS;
 
     function currencySymbol(ccy) {
       if (!ccy) return '';
@@ -536,14 +517,10 @@
       return 'کلیه مبالغ به ' + unit + ' است'; // کلیه مبالغ به {unit} است
     }
 
+    // The amount with its currency, as js/02b-money.js: «£1,234.50», «-£5.00», «12.962 OMR».
     function formatMoney(n, ccy) {
-      const num = formatAmount(n || 0, ccy);
-      if (!ccy) return num;
-      const sym = currencySymbol(ccy);
-      // Symbols that look like prefixes (e.g. $, €, £) go before; words/codes after.
-      const prefixes = new Set(['$', '\u20ac', '\u00a3', '\u00a5']);
-      if (prefixes.has(sym)) return sym + num;
-      return num + ' ' + sym;
+      if (!ccy) return formatAmount(n || 0, ccy);
+      return MoneyFmt.formatMoney(n || 0, ccy, _uiLang(), { maxPlaces: 4, symbol: true });
     }
 
     // Per-session cache of FX metadata from /fx/metadata
@@ -651,13 +628,13 @@
 
     function formatKpiValue(v, unit) {
       if (v == null) return t('na');
-      if (unit === 'months' && Number(v) < 0) return t('na');
+      if (unit === 'months' && !(Number(v) >= 0)) return t('na');
       if (unit === 'months') return localDigits(v) + ' ' + t('monthsShort');
       if (unit === '%') return localDigits(String(v)) + (_uiIsPersian() ? '٪' : '%');
       // Everything else with a unit is a currency code (IRR, GBP, USD,
       // EUR, …). Display the formatted amount followed by the code.
       if (unit && String(unit).length > 0 && unit !== '%') {
-        return (/^[A-Z]{3}$/.test(String(unit)) ? formatAmount(v, unit) : formatNum(v)) + ' ' + unit;
+        return /^[A-Z]{3}$/.test(String(unit)) ? formatMoney(v, unit) : formatNum(v) + ' ' + unit;
       }
       return localDigits(String(v));
     }

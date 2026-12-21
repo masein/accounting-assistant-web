@@ -1254,7 +1254,7 @@
         // Sync the global from the server's response so every other
         // widget on the page picks up the right currency too.
         if (data.currency) window.__REPORTING_CURRENCY = data.currency;
-        document.getElementById('cfo-burn').textContent = formatAmount(data.burn_rate) + ' ' + currencyUnit() + '/' + t('monthsShort');
+        document.getElementById('cfo-burn').textContent = formatMoney(data.burn_rate, currencyUnit()) + '/' + t('monthsShort');
 
         const kpiGrid = document.getElementById('cfo-kpis');
         kpiGrid.innerHTML = '';
@@ -1266,14 +1266,14 @@
           div.style.cssText = 'padding:0.6rem;';
           // Any non-% non-months unit is a currency code → format with thousands.
           const isCurrencyUnit = k.unit && k.unit !== '%' && k.unit !== 'months';
-          const displayVal = isCurrencyUnit ? formatAmount(k.value, k.unit) : k.value;
           // "32.5%" not "32.5 %" (a space lets the sign drift to the far side in
           // Persian), months in the reader's language, and <bdi> keeps a minus
           // sign in front of its number in a right-to-left page.
-          const num = localDigits(k.unit === '%' ? displayVal + '%' : String(displayVal));
-          const unit = k.unit === '%' ? '' : k.unit === 'months' ? t('monthsShort') : (k.unit || '');
+          const num = isCurrencyUnit ? formatMoney(k.value, k.unit)
+            : k.unit === 'months' ? formatKpiValue(k.value, 'months')
+              : localDigits(k.unit === '%' ? k.value + '%' : String(k.value));
           div.innerHTML = `<div style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(localizeDynamicText(k.label))}</div>
-            <div style="font-size:1.1rem;font-weight:700;color:${riskColor};"><bdi>${escapeHtml(num)}</bdi>${unit ? ' ' + escapeHtml(unit) : ''}</div>
+            <div style="font-size:1.1rem;font-weight:700;color:${riskColor};"><bdi>${escapeHtml(num)}</bdi></div>
             ${trendIcon ? `<div style="font-size:0.75rem;color:${
               (k.key === 'expense_trend' || k.key === 'burn_rate')
                 ? (k.trend === 'up' ? '#c62828' : '#2e7d32')

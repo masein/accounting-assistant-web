@@ -142,8 +142,8 @@ def test_the_pdf_says_the_pence_in_figures_and_words():
     from app.services.documents.formatting import amount_in_words, fmt_amount, fmt_money
     assert fmt_money("71.96", "GBP", "uk") == "£71.96" and fmt_money(950, "GBP", "uk") == "£950.00"
     assert fmt_money(-7.5, "GBP", "uk") == "-£7.50"
-    assert fmt_money(2_500_000, "IRR", "ir") == "۲,۵۰۰,۰۰۰ ﷼"                        # rial documents as before
-    assert fmt_amount("1234.5", "GBP") == "1,234.50" and fmt_amount("1234.5", "GBP", "ir") == "۱,۲۳۴٫۵۰"
+    assert fmt_money(2_500_000, "IRR", "ir") == "۲٬۵۰۰٬۰۰۰ ریال"                     # the rial word, as on screen (#143)
+    assert fmt_amount("1234.5", "GBP") == "1,234.50" and fmt_amount("1234.5", "GBP", "ir") == "۱٬۲۳۴٫۵۰"
     assert amount_in_words("71.96", "GBP", "uk") == "Seventy-one pounds and ninety-six pence"
     assert amount_in_words(120, "GBP", "uk") == "One hundred and twenty pounds"
     assert amount_in_words("10.01", "USD", "uk") == "Ten dollars and one cents"

@@ -184,10 +184,37 @@ EXACT: dict[str, dict[str, str]] = {
                                   "ar": "الملف كبير جداً (الحد 20 ميغابايت)"},
     "Only .xlsx/.xls files are supported": {"fa": "فقط فایل‌های ⁦.xlsx/.xls⁩ پشتیبانی می‌شوند",
                                             "es": "Solo se admiten archivos .xlsx/.xls", "ar": "لا تُقبل إلا ملفات ⁦.xlsx/.xls⁩"},
-    "Unsupported file type. Use JPG, PNG, WEBP, PDF, CSV, TSV, XLS, or XLSX.": {
-        "fa": "نوع فایل پشتیبانی نمی‌شود. از JPG، PNG، WEBP، PDF، CSV، TSV، XLS یا XLSX استفاده کنید.",
-        "es": "Tipo de archivo no admitido. Usa JPG, PNG, WEBP, PDF, CSV, TSV, XLS o XLSX.",
-        "ar": "نوع الملف غير مدعوم. استخدم JPG أو PNG أو WEBP أو PDF أو CSV أو TSV أو XLS أو XLSX."},
+    "Unsupported file type. Use JPG, PNG, WEBP, PDF, CSV, TSV, XLS, XLSX, ZIP, or RAR.": {
+        "fa": "نوع فایل پشتیبانی نمی‌شود. از JPG، PNG، WEBP، PDF، CSV، TSV، XLS، XLSX، ZIP یا RAR استفاده کنید.",
+        "es": "Tipo de archivo no admitido. Usa JPG, PNG, WEBP, PDF, CSV, TSV, XLS, XLSX, ZIP o RAR.",
+        "ar": "نوع الملف غير مدعوم. استخدم JPG أو PNG أو WEBP أو PDF أو CSV أو TSV أو XLS أو XLSX أو ZIP أو RAR."},
+    # a SQL Server backup sent to the chat (app.services.ai_accountant.archive_intake, scenario DE5)
+    ("This is a Sepidar database backup (SQL Server), which the assistant can't read. From Sepidar, export "
+     "these to Excel and send them here: the chart of accounts (group, kol, moein and tafsili, with their "
+     "balances) and the vouchers with their lines (account, debit and credit on each line, for example the "
+     "journal or the detailed voucher report)."): {
+        "fa": "این فایل پشتیبان پایگاه‌دادهٔ سپیدار (SQL Server) است و دستیار نمی‌تواند آن را بخواند. از خود سپیدار "
+              "این‌ها را به اکسل خروجی بگیرید و همین‌جا بفرستید: کدینگ حساب‌ها (گروه، کل، معین و تفصیلی، با "
+              "مانده‌هایشان) و سندها همراه ردیف‌هایشان (حساب، بدهکار و بستانکار در هر ردیف؛ مثلاً دفتر روزنامه یا "
+              "گزارش ریز اسناد).",
+        "es": "Es una copia de seguridad de la base de datos de Sepidar (SQL Server), que el asistente no puede leer. "
+              "Desde Sepidar, exporte a Excel y envíe aquí: el plan de cuentas (grupo, kol, moein y tafsili, con sus "
+              "saldos) y los asientos con sus líneas (cuenta, debe y haber en cada línea; por ejemplo el libro diario "
+              "o el informe detallado de asientos).",
+        "ar": "هذا ملف نسخة احتياطية لقاعدة بيانات سپیدار (SQL Server)، ولا يستطيع المساعد قراءته. صدّر من سپیدار إلى "
+              "Excel وأرسل هنا: دليل الحسابات (المجموعة والكل والمعين والتفصيلي، بأرصدتها) والقيود بسطورها (الحساب "
+              "والمدين والدائن في كل سطر؛ مثل دفتر اليومية أو تقرير القيود التفصيلي)."},
+    ("This is a SQL Server database backup, which the assistant can't read. From the program it came from, "
+     "export these to Excel and send them here: the chart of accounts with its balances, and the vouchers "
+     "with their lines (account, debit and credit on each line)."): {
+        "fa": "این فایل پشتیبان پایگاه‌دادهٔ SQL Server است و دستیار نمی‌تواند آن را بخواند. از نرم‌افزاری که از آن "
+              "آمده این‌ها را به اکسل خروجی بگیرید و همین‌جا بفرستید: کدینگ حساب‌ها با مانده‌هایشان، و سندها همراه "
+              "ردیف‌هایشان (حساب، بدهکار و بستانکار در هر ردیف).",
+        "es": "Es una copia de seguridad de una base de datos SQL Server, que el asistente no puede leer. Desde el "
+              "programa del que procede, exporte a Excel y envíe aquí: el plan de cuentas con sus saldos y los "
+              "asientos con sus líneas (cuenta, debe y haber en cada línea).",
+        "ar": "هذا ملف نسخة احتياطية لقاعدة بيانات SQL Server، ولا يستطيع المساعد قراءته. صدّر من البرنامج الذي جاء "
+              "منه إلى Excel وأرسل هنا: دليل الحسابات بأرصدته، والقيود بسطورها (الحساب والمدين والدائن في كل سطر)."},
     "Upload expired or not found. Please re-upload the file.": {
         "fa": "مهلت فایل بارگذاری‌شده تمام شده یا فایل پیدا نشد؛ آن را دوباره بارگذاری کنید.",
         "es": "La subida caducó o no se encontró. Vuelve a subir el archivo.",

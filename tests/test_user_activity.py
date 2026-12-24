@@ -157,9 +157,20 @@ def test_de9_old_activity_is_pruned(db, monkeypatch):
     db.add(UserActivity(created_at=datetime.now(timezone.utc) - timedelta(days=A.KEEP_DAYS + 1), user_id=uid,
                         kind="view", channel="web", page="dashboard"))
     db.commit()
-    monkeypatch.setattr(A, "_last_prune", 0.0)
+    monkeypatch.setattr(A, "_last_prune", None)            # a process that never pruned
     A.note_view(type("U", (), {"user_id": uid, "username": "u", "company_id": None})(), "invoices")
     assert A.flush() == 1
     db.expire_all()
     assert [r.page for r in db.execute(select(UserActivity).where(UserActivity.user_id == uid)).scalars()] == [
         "invoices"]
+    # ...and then not again within the hour, however long the machine has been up
+    db.add(UserActivity(created_at=datetime.now(timezone.utc) - timedelta(days=A.KEEP_DAYS + 1), user_id=uid,
+                        kind="view", channel="web", page="ledger"))
+    db.commit()
+    monkeypatch.setattr(A.time, "monotonic", lambda: 10.0)          # a machine booted ten seconds ago
+    monkeypatch.setattr(A, "_last_prune", 5.0)
+    A.note_view(type("U", (), {"user_id": uid, "username": "u", "company_id": None})(), "cfo")
+    A.flush()
+    db.expire_all()
+    assert sorted(r.page for r in db.execute(select(UserActivity).where(UserActivity.user_id == uid)).scalars()) == [
+        "cfo", "invoices", "ledger"]

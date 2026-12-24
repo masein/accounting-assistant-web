@@ -41,7 +41,7 @@ _PAGE = re.compile(r"^[A-Za-z0-9_\-/.:]{1,80}$")
 _buf: list[dict[str, Any]] = []
 _lock = threading.Lock()
 _thread_pid: int | None = None
-_last_prune = 0.0
+_last_prune: float | None = None    # never yet in this process: the first write prunes
 dropped = 0
 
 
@@ -145,7 +145,9 @@ def flush() -> int:
         lost, dropped = dropped, 0
     if lost:
         logger.warning("user activity: %s rows dropped while the buffer was full", lost)
-    prune = time.monotonic() - _last_prune >= PRUNE_EVERY_S
+    # monotonic time counts from the machine's boot, so "never" can't be 0.0: a machine up for less than an
+    # hour would never prune
+    prune = _last_prune is None or time.monotonic() - _last_prune >= PRUNE_EVERY_S
     if not rows and not prune:
         return 0
     from app.models.user_activity import UserActivity
@@ -189,4 +191,4 @@ def reset_for_tests() -> None:
     global dropped, _last_prune
     with _lock:
         _buf.clear()
-    dropped, _last_prune = 0, 0.0
+    dropped, _last_prune = 0, None

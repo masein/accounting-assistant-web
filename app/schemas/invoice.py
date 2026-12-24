@@ -11,7 +11,9 @@ from app.core.money import Money
 
 
 class InvoiceItemBase(BaseModel):
-    product_name: str = Field(..., min_length=1)
+    # no min_length here: the read model must still list a line saved with an
+    # empty name before #168; new lines are held to it by InvoiceItemCreate
+    product_name: str
     quantity: float = Field(default=1, gt=0)
     unit_price: Money = Field(default=0, ge=0)
     unit_cost: Money | None = Field(default=None, ge=0)
@@ -45,7 +47,14 @@ class InvoiceItemBase(BaseModel):
 
 
 class InvoiceItemCreate(InvoiceItemBase):
-    pass
+    # stripped before the length check, so a name of only spaces is a 422 on
+    # that line instead of being saved as '' (#168)
+    product_name: str = Field(..., min_length=1)
+
+    @field_validator("product_name", mode="before")
+    @classmethod
+    def _product_name(cls, v):
+        return v.strip() if isinstance(v, str) else v
 
 
 class InvoiceItemRead(InvoiceItemBase):

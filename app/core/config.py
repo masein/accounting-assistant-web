@@ -123,6 +123,9 @@ class Settings(BaseSettings):
     # page by page (scenario AJ1). Tests read it within the request instead: their app
     # loop ends with each request.
     statement_read_inline: bool = False
+    # Every request a signed-in person makes and every page they open, kept 30 days for Nightshift's daily review
+    # (user_activity, DE6–DE9). Off: nothing is kept.
+    activity_log: bool = True
     auth_cookie_name: str = "aa_session"
     auth_session_hours: int = 24
     # Phone app sessions (/api/mobile/v1, roadmap ROADMAP_ANDROID_CHAT P0.1): a

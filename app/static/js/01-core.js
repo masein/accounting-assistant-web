@@ -400,6 +400,13 @@
       const lang = (typeof currentLanguage !== 'undefined' && currentLanguage) || 'en';
       if (opts.headers instanceof Headers) { if (!opts.headers.has('X-UI-Language')) opts.headers.set('X-UI-Language', lang); }
       else opts.headers = { 'X-UI-Language': lang, ...(opts.headers || {}) };
+      // the page on screen, so the daily review sees which page each request came from (DE6); this app's own
+      // requests only, and only the characters a page name has (a header can't carry anything else)
+      const page = String(location.hash || '').slice(1).split('?')[0].replace(/[^A-Za-z0-9_\-\/.:]/g, '').slice(0, 80);
+      if (page && typeof url === 'string' && (url.startsWith('/') || url.startsWith(location.origin))) {
+        if (opts.headers instanceof Headers) { if (!opts.headers.has('X-Page')) opts.headers.set('X-Page', page); }
+        else if (!opts.headers['X-Page']) opts.headers['X-Page'] = page;
+      }
       const method = (opts.method || 'GET').toUpperCase();
       if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
         opts.headers = opts.headers || {};
@@ -777,6 +784,17 @@
         _reportPageError(`${r.name}: ${r.message}`, ((r.stack || '').split('\n')[1] || '').trim(), null);
       }
     });
+    // Each page the person opens, for the daily review (DE7): showPage calls it. The same page twice in a row
+    // (a click, then its hashchange) is one view; best effort, never in the way.
+    let _lastView = '', _lastViewAt = 0;
+    function notePageView(page) {
+      const p = String(page || '').replace(/[^A-Za-z0-9_\-\/.:]/g, '').slice(0, 80);
+      const now = Date.now();
+      if (!p || !getCsrfToken() || (p === _lastView && now - _lastViewAt < 3000)) return;
+      _lastView = p; _lastViewAt = now;
+      rawFetch('/activity/view', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ page: p }) }).catch(() => { /* the report is best effort */ });
+    }
     window.fetch = async (...args) => {
       const res = await rawFetch(...args);
       if (res.status >= 400 && res.status !== 401) {

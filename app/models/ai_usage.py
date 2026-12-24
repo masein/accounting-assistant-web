@@ -48,3 +48,6 @@ class AIUsageEvent(Base):
     outcome: Mapped[str] = mapped_column(String(8), default="ok")      # ok | error
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
     request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # why a call failed, in a line: "HTTP 401 from api.metisai.ir (the API key was rejected): …", "timeout
+    # talking to …" — never a key or a URL's query (app/services/user_problems.scrub), 2026-12-18 (DE1)
+    error: Mapped[str | None] = mapped_column(String(300), nullable=True)

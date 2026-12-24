@@ -158,6 +158,7 @@ API_ONLY_LITERAL = {
     "Invalid confirmation_token format": "the chat page sends the token it was given",
     "An empty reply.": "the support desk on the owner's Mac (/desk/reply), not a page",
     "No such conversation.": "the support desk on the owner's Mac (/desk/reply), not a page",
+    "No such person.": "the support desk on the owner's Mac (/desk/notify), not a page",
 }
 
 

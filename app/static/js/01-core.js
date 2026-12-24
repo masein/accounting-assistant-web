@@ -747,8 +747,36 @@
       window.__recentErrors.push({ ...entry, at: new Date().toISOString() });
       if (window.__recentErrors.length > 10) window.__recentErrors.shift();
     }
-    window.addEventListener('error', (e) => _keepError({ method: 'JS', path: location.hash || location.pathname,
-      status: 'error', detail: String((e && e.message) || '').slice(0, 200) }));
+    // ...and the page's script errors go to the daily review as they happen (DE3), a few at a time and at most ten
+    // a page load: a person who never writes to support still leaves a trace of a page that broke under them.
+    const _pageErrors = [];
+    let _pageErrorsSent = 0, _pageErrorTimer = null;
+    function _reportPageError(message, source, line) {
+      if (_pageErrorsSent >= 10) return;
+      _pageErrorsSent += 1;
+      _pageErrors.push({ message: String(message || 'error').slice(0, 300), source: String(source || '').slice(0, 200),
+        line: Number(line) || null, page: String(location.hash || location.pathname).slice(0, 200) });
+      if (_pageErrorTimer) return;
+      _pageErrorTimer = setTimeout(() => {
+        _pageErrorTimer = null;
+        const errors = _pageErrors.splice(0, 5);
+        if (!errors.length || !getCsrfToken()) return;            // not signed in: nobody to keep it for
+        rawFetch('/client-errors', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ errors }) }).catch(() => { /* the report is best effort */ });
+      }, 2000);
+    }
+    window.addEventListener('error', (e) => {
+      _keepError({ method: 'JS', path: location.hash || location.pathname,
+        status: 'error', detail: String((e && e.message) || '').slice(0, 200) });
+      if (e && e.message) _reportPageError(e.message, e.filename, e.lineno);
+    });
+    // a promise that failed on a bug (not an API answer the page already shows)
+    window.addEventListener('unhandledrejection', (e) => {
+      const r = e && e.reason;
+      if (r instanceof TypeError || r instanceof ReferenceError || r instanceof SyntaxError || r instanceof RangeError) {
+        _reportPageError(`${r.name}: ${r.message}`, ((r.stack || '').split('\n')[1] || '').trim(), null);
+      }
+    });
     window.fetch = async (...args) => {
       const res = await rawFetch(...args);
       if (res.status >= 400 && res.status !== 401) {

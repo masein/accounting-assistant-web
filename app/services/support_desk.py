@@ -390,6 +390,29 @@ def reply(db: Session, *, thread_id: str, text: str) -> SupportMessage:
     return msg
 
 
+def notify(db: Session, *, user_id: str, text: str) -> SupportMessage:
+    """The desk writes first (DE5): Nightshift's daily review tells a person that the problem they met is fixed,
+    once the owner has said so. Their support conversation is made if they never wrote to support; then it is a
+    reply like any other — the panel, the bell, a push, and the bot chat they last wrote from. Raises SupportError."""
+    from app.db.tenant import tenant_bypass, use_company
+    from app.models.user import User
+    try:
+        uid = uuid.UUID(str(user_id))
+    except (TypeError, ValueError):
+        raise SupportError("No such person.") from None
+    with tenant_bypass():
+        person = db.get(User, uid)
+    if person is None or not person.is_active:
+        raise SupportError("No such person.")
+    with use_company(str(person.company_id)) if person.company_id else tenant_bypass():
+        thread = thread_of(db, str(uid), create=True)
+        if thread.company_id is None and person.company_id is not None:
+            thread.company_id = person.company_id
+        tid = str(thread.id)
+        db.commit()
+    return reply(db, thread_id=tid, text=text)
+
+
 def _push_now(db: Session) -> None:
     """The bell's new line to the person's devices now rather than at the next quarter-hour (best effort)."""
     try:

@@ -332,7 +332,8 @@ class OpenAILLMClient(LLMClient):
                 async with metered_llm(cfg.get("provider") or "openai-compatible", chosen_model, "chat") as meter:
                     async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT_SECONDS) as client:
                         r = await client.post(url, headers=headers, json=payload)
-                    # A 429/5xx retried below is metered as an error, not a success.
+                    # A 429/5xx retried below is metered as an error, not a success; why, in the ledger (DE1).
+                    meter.saw(r)
                     if r.status_code == 200:
                         try:
                             meter.ok(usage_from_openai(r.json()), prompt=wire_messages, output=r.text)

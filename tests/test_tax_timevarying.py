@@ -20,6 +20,7 @@ from app.api.invoices import create_invoice
 from app.db.base import Base
 from app.db.seed import SEED_ACCOUNTS, UK_SEED_ACCOUNTS, _parent_code_ir, _parent_code_uk
 from app.models.account import Account
+from app.models.invoice import Invoice
 from app.models.transaction import TransactionLine
 from app.schemas.invoice import InvoiceCreate, InvoiceItemCreate
 from app.services.locale_service import set_reporting_locale
@@ -344,8 +345,10 @@ def test_ir_update_to_zero_code_drops_the_old_rate(ir):
 
 
 def test_unknown_tax_code_keeps_the_given_rate(uk):
-    inv = _invoice(uk, issue_date=date(2026, 11, 20), items=[_item(price=100, tax_code="OWN_CODE", tax_rate=20)])
-    assert inv.amount == 120
+    err = _rejected(uk, issue_date=date(2026, 11, 20), items=[_item(price=100, tax_code="OWN_CODE", tax_rate=20)])
+    # refused, not billed at the given 20% (#179)
+    assert uk.query(Invoice).count() == 0
+    assert err.detail == "Tax code OWN_CODE doesn't belong to the UK."
 
 
 def test_invoice_form_sets_a_zero_rate_from_the_code():

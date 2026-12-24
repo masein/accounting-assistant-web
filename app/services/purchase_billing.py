@@ -109,6 +109,10 @@ def bill_from_po(db: Session, po: PurchaseOrder, *, number: str | None = None, i
         wanted = [(li, billable(li)) for li in po.lines if billable(li) > 0]
     if not wanted:
         raise POError("Nothing on this order has arrived that isn't billed already.")
+    billing = {id(li) for li, _qty in wanted}
+    for n, li in enumerate(po.lines, 1):           # n: the line's place on the order
+        if id(li) in billing and not (li.description or "").strip():   # a bill line needs a name (#168)
+            raise POError(f"Line {n} has no name; give it a name and try again.")
     issue = issue_date or date.today()
     payload = InvoiceCreate(
         number=(number or "").strip() or suggest_number(db, Invoice, "BILL-", kind="purchase"),

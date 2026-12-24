@@ -311,6 +311,9 @@ def convert_quote(quote_id: UUID, payload: QuoteConvert | None = None, db: Sessi
         raise HTTPException(status_code=422, detail="due_date is before the invoice's issue date.")
     number = (payload.number or "").strip() or suggest_number(db, Invoice, invoice_number_prefix(db), kind="sales")
 
+    for n, it in enumerate(q.items or [], 1):
+        if not (it.product_name or "").strip():     # a line saved blank before #168
+            raise HTTPException(status_code=422, detail=f"Line {n} has no name; give it a name and try again.")
     items = [InvoiceItemCreate(
         product_name=it.product_name, quantity=float(it.quantity or 0), unit_price=plain(it.unit_price or 0),
         unit_cost=it.unit_cost, line_total=plain(it.line_total or 0), tax_rate=float(it.tax_rate or 0),

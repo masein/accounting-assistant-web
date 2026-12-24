@@ -233,7 +233,7 @@ def build_preview(db: Session, *, client_id, project_id=None, date_from=None, da
     for m in (manual_lines or []):
         amt = plain(m.get("amount") or 0)
         if amt:
-            manual.append({"description": (m.get("description") or "Manual line"), "amount": amt})
+            manual.append({"description": (str(m.get("description") or "").strip() or "Manual line"), "amount": amt})
 
     subtotal = sum(b["subtotal"] for b in groups_out) + sum(m["amount"] for m in manual)
     tax = 0

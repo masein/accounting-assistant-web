@@ -55,6 +55,7 @@ from app.models.transaction import Transaction, TransactionAttachment, Transacti
 from app.models.transaction_fee import PaymentMethod, TransactionFee, TransactionFeeApplication
 from app.models.user import User
 from app.models.user_problem import UserProblem
+from app.models.user_activity import UserActivity
 
 __all__ = [
     "Account",
@@ -62,6 +63,7 @@ __all__ = [
     "AIChatMessage",
     "AIUsageEvent",
     "UserProblem",
+    "UserActivity",
     "AIChatSession",
     "AIProposal",
     "AIReviewSample",

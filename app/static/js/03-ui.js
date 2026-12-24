@@ -176,6 +176,7 @@
         if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
       });
       updatePageTitle(requested);
+      if (typeof notePageView === 'function') notePageView(requested);     // for the daily review (DE7)
       closeSidebarDrawer();
       if (location.hash !== '#' + requested) history.replaceState(null, '', '#' + requested);
       window.scrollTo({ top: 0, behavior: 'smooth' });

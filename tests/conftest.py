@@ -158,6 +158,18 @@ def _user_problems_to_test_db(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _user_activity_to_test_db(monkeypatch):
+    """What people do is buffered and written by a thread in production (app/services/user_activity.py, DE6);
+    here nothing is written unless a test flushes, so query counts and other tests' rows stay as they were."""
+    from app.services import user_activity
+    monkeypatch.setattr(user_activity, "_session_factory", lambda: _TestSession)
+    monkeypatch.setattr(user_activity, "AUTO_FLUSH", False)
+    user_activity.reset_for_tests()
+    yield
+    user_activity.reset_for_tests()
+
+
+@pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
     """No test may open a real network connection. The OCR path used to post
     test images to the configured vision provider (with the developer's key

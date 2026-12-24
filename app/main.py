@@ -58,6 +58,7 @@ from app.api.support import desk_router as support_desk_router
 from app.api.support import mobile_router as support_mobile_router
 from app.api.support import router as support_router
 from app.api.client_errors import router as client_errors_router
+from app.api.activity import router as activity_router
 from app.api.tax_uk import router as tax_uk_router
 from app.api.time_tracking import router as time_tracking_router
 from app.api.transactions import router as transactions_router
@@ -370,6 +371,13 @@ async def lifespan(app: FastAPI):
     _stop = _asyncio.Event()
     _task = _asyncio.create_task(scheduler_loop(_stop)) if settings.scheduler_enabled else None
     yield
+    # what people did in the last seconds, before the process goes (DE6)
+    try:
+        from starlette.concurrency import run_in_threadpool as _flush_off_loop
+        from app.services import user_activity
+        await _flush_off_loop(user_activity.flush)
+    except Exception:  # noqa: BLE001
+        _migration_logger.warning("could not write the last user activity", exc_info=True)
     if _task is not None:
         _stop.set()
         try:
@@ -871,6 +879,21 @@ async def _keep_problem(request: Request, path: str, status: int, req_id: str, r
         logging.getLogger(__name__).warning("could not keep a user problem", exc_info=True)
 
 
+def _note_activity(request: Request, path: str, status: int, elapsed: float, req_id: str) -> None:
+    """Every request a signed-in person makes, for the daily review (DE6): only a row in a buffer, written in
+    batches by user_activity's own thread, so the reply never waits on it."""
+    from app.services import user_activity
+    user = getattr(request.state, "user", None)
+    try:
+        if user_activity.worth_keeping(request.method, path, user is not None):
+            user_activity.note_request(
+                method=request.method, path=path, status=status, ms=int(elapsed * 1000), user=user,
+                page=request.headers.get("x-page"), api_key=bool(getattr(request.state, "api_key", False)),
+                request_id=req_id)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).warning("could not keep a request's activity", exc_info=True)
+
+
 @app.middleware("http")
 async def request_context_middleware(request: Request, call_next):
     req_id = clean_request_id(request.headers.get("x-request-id")) or uuid.uuid4().hex[:16]
@@ -889,6 +912,7 @@ async def request_context_middleware(request: Request, call_next):
                 int(elapsed * 1000),
                 extra={"method": request.method, "path": path, "status": 500, "ms": int(elapsed * 1000)},
             )
+            _note_activity(request, path, 500, elapsed, req_id)
             await _keep_problem(request, path, 500, req_id, None)
             raise
         elapsed = time.perf_counter() - started
@@ -902,6 +926,7 @@ async def request_context_middleware(request: Request, call_next):
             extra={"method": request.method, "path": path, "status": response.status_code,
                    "ms": int(elapsed * 1000), "user_id": getattr(user, "user_id", None)},
         )
+        _note_activity(request, path, response.status_code, elapsed, req_id)
         if response.status_code >= 400:
             await _keep_problem(request, path, response.status_code, req_id, response)
         return response
@@ -1098,6 +1123,7 @@ app.include_router(support_router, dependencies=_rbac)
 app.include_router(support_mobile_router, dependencies=_rbac)
 app.include_router(support_admin_router, dependencies=_rbac)
 app.include_router(client_errors_router, dependencies=_rbac)
+app.include_router(activity_router, dependencies=_rbac)
 app.include_router(tax_uk_router, dependencies=_rbac)
 app.include_router(time_tracking_router, dependencies=_rbac)
 app.include_router(transactions_router, dependencies=_rbac)
@@ -1116,7 +1142,7 @@ _GUARDED_PREFIXES = tuple(sorted({
         commitments_router, fixed_assets_router, petty_cash_router, products_router, purchase_orders_router,
         quotes_router, recurring_router, recurring_invoices_router, reports_router, tax_ir_router, tax_uk_router,
         bank_sms_router, bank_mailbox_router, mobile_router, mobile_chat_router,
-        support_router, support_mobile_router, support_admin_router, client_errors_router,
+        support_router, support_mobile_router, support_admin_router, client_errors_router, activity_router,
         time_tracking_router, transactions_router,
     ) if r.prefix
 }))

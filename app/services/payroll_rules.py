@@ -9,7 +9,10 @@ A rule set is a JSON document (``RuleParams``) with:
   divided by 12 so both fit the same shape.
 * ``insurance_employee_rate`` / ``insurance_employer_rate`` and an optional
   ``insurance_ceiling`` (monthly insurable-wage cap) and ``insurance_floor``
-  (below it no insurance is due — the UK primary threshold; 0 for Iran).
+  (the employee rate applies only above it — the UK primary threshold; 0 for
+  Iran). The UK also sets ``insurance_employee_rate_above_ceiling`` (2 % above
+  the UEL), ``insurance_employer_floor`` (secondary threshold) and
+  ``insurance_employer_capped = False``.
 * ``insurance_reduces_taxable`` — Iran deducts the worker's 7 % share before
   salary tax; UK National Insurance is not deductible.
 * Iran's fixed monthly allowances (``housing_allowance``, ``grocery_allowance``,
@@ -52,8 +55,11 @@ class RuleParams(BaseModel):
     tax_brackets: list[TaxBracket] = Field(default_factory=list)
     insurance_employee_rate: float = Field(0, ge=0, le=1)
     insurance_employer_rate: float = Field(0, ge=0, le=1)
-    insurance_floor: Money = Field(0, ge=0, description="Monthly wage below which no insurance is due")
+    insurance_floor: Money = Field(0, ge=0, description="Monthly threshold: the employee rate applies only to earnings above it (UK primary threshold)")
     insurance_ceiling: Money | None = Field(None, ge=0, description="Monthly insurable-wage cap; null = none")
+    insurance_employee_rate_above_ceiling: float = Field(0, ge=0, le=1, description="Employee rate on earnings above the ceiling (UK 2 % above the UEL)")
+    insurance_employer_floor: Money | None = Field(None, ge=0, description="Monthly threshold for the employer share (UK secondary threshold); null = insurance_floor")
+    insurance_employer_capped: bool = Field(True, description="False: the employer share has no ceiling (UK)")
     insurance_reduces_taxable: bool = False
 
     housing_allowance: Money = Field(0, ge=0)
@@ -143,7 +149,7 @@ IR_1405: dict = {
 
 # UK 2026/27 (6 Apr 2026 – 5 Apr 2027): personal allowance and bands frozen;
 # employee NI 8 % between the primary threshold and the upper earnings limit
-# (2 % above, approximated by the ceiling); employer NI 15 % above £5,000/yr.
+# and 2 % above it; employer NI 15 % above the secondary threshold, uncapped.
 UK_2026: dict = {
     "currency": "GBP",
     "working_days_month": 21,
@@ -160,6 +166,9 @@ UK_2026: dict = {
     "insurance_employer_rate": 0.15,
     "insurance_floor": 1_048,                 # primary threshold 12,570 / 12
     "insurance_ceiling": 4_189,               # upper earnings limit 50,270 / 12
+    "insurance_employee_rate_above_ceiling": 0.02,
+    "insurance_employer_floor": 417,          # secondary threshold 5,000 / 12 (HMRC monthly table)
+    "insurance_employer_capped": False,
     "insurance_reduces_taxable": False,
     "housing_allowance": 0,
     "grocery_allowance": 0,
@@ -203,6 +212,23 @@ def seed_payroll_rules(db: Session) -> int:
     return inserted
 
 
+# Settings added by #67. A rule set stored before them lacks the keys, and the
+# generic defaults would bring back capped, single-band NI, so a stored row
+# missing them takes them from the seeded rule set of the same locale and year.
+# Keys the row has (e.g. set by a super-admin) are kept.
+_NI_BAND_KEYS = ("insurance_employee_rate_above_ceiling", "insurance_employer_floor", "insurance_employer_capped")
+
+
+def stored_params(r: PayrollRuleSet) -> RuleParams:
+    data = json.loads(r.params) if isinstance(r.params, str) and r.params else dict(r.params or {})
+    for spec in DEFAULT_RULE_SETS:
+        if spec["locale"] == r.locale and spec["year"] == r.year:
+            for k in _NI_BAND_KEYS:
+                if k in spec["params"] and k not in data:
+                    data[k] = spec["params"][k]
+    return parse_params(data)
+
+
 @dataclass
 class RulesInForce:
     rule_set: PayrollRuleSet
@@ -222,7 +248,7 @@ def rules_in_force(db: Session, locale: str, on: date) -> RulesInForce | None:
     ).scalars().all()
     for r in rows:
         if r.effective_to is None or r.effective_to >= on:
-            return RulesInForce(rule_set=r, params=parse_params(r.params))
+            return RulesInForce(rule_set=r, params=stored_params(r))
     return None
 
 
@@ -234,6 +260,6 @@ def rule_set_read(r: PayrollRuleSet) -> dict:
         "name": r.name,
         "effective_from": r.effective_from.isoformat(),
         "effective_to": r.effective_to.isoformat() if r.effective_to else None,
-        "params": parse_params(r.params).model_dump(),
+        "params": stored_params(r).model_dump(),
         "updated_at": r.updated_at.isoformat() if r.updated_at else None,
     }

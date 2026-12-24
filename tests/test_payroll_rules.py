@@ -10,6 +10,7 @@ import io
 import json
 import uuid
 from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -35,6 +36,7 @@ from app.services.payroll_rules import (
     UK_2026,
     RuleParams,
     parse_params,
+    rule_set_read,
     rules_in_force,
     seed_payroll_rules,
 )
@@ -111,17 +113,75 @@ def test_statutory_uk_bands_and_ni():
     c = payroll_service.calculate(pay_type="salaried", base_salary=3000, rules=UK)
     assert c.allowances == 0
     assert c.insurable_wage == 3000
-    assert c.social_security == 240                # 8 % employee NI
-    assert c.employer_social == 450                # 15 % employer NI
+    assert c.social_security == 156                # 8 % employee NI above 1,048 (156.16)
+    assert c.employer_social == 387                # 15 % employer NI above 417 (387.45)
     assert c.taxable_base == 3000                  # NI does not reduce taxable pay
     assert c.income_tax == round((3000 - 1048) * 0.20)
-    assert c.net_pay == 3000 - c.income_tax - 240
+    assert c.net_pay == 3000 - c.income_tax - 156
 
 
 def test_statutory_uk_below_primary_threshold_pays_no_ni():
     c = payroll_service.calculate(pay_type="salaried", base_salary=900, rules=UK)
-    assert c.social_security == 0 and c.employer_social == 0 and c.income_tax == 0
+    assert c.social_security == 0 and c.employer_social == 72 and c.income_tax == 0  # employer: 15 % above 417
     assert c.net_pay == 900
+
+
+@pytest.mark.parametrize("gross, employee_ni, employer_ni", [
+    # Employee: 8 % on 1,048–4,189 a month, 2 % above. Employer: 15 % above 417, no cap.
+    (Decimal("900"), Decimal("0.00"), Decimal("72.45")),
+    (Decimal("2500"), Decimal("116.16"), Decimal("312.45")),
+    (Decimal("4189"), Decimal("251.28"), Decimal("565.80")),
+    (Decimal("6000"), Decimal("287.50"), Decimal("837.45")),     # 251.28 + 2 % of 1,811
+    (Decimal("15000"), Decimal("467.50"), Decimal("2187.45")),
+])
+def test_statutory_uk_ni_is_banded_from_the_thresholds(gross, employee_ni, employer_ni):
+    """Bug #67: NI was 8 % of the whole wage (capped at the UEL), with no 2 %
+    band above it, and employer NI was capped and started at the primary threshold."""
+    c = payroll_service.calculate(pay_type="salaried", base_salary=gross, rules=UK, places=2)
+    assert Decimal(str(c.social_security)) == employee_ni
+    assert Decimal(str(c.employer_social)) == employer_ni
+
+
+_NEW_NI_KEYS = ("insurance_employee_rate_above_ceiling", "insurance_employer_floor", "insurance_employer_capped")
+
+
+def _store_pre_67_uk_rules(db, **edits) -> PayrollRuleSet:
+    """The UK 2026/27 row as the seed stored it before #67 (no band settings)."""
+    params = {k: v for k, v in UK.model_dump().items() if k not in _NEW_NI_KEYS}
+    params.update(edits)
+    row = PayrollRuleSet(locale="uk", year="2026/27", name="UK 2026/27", effective_from=date(2026, 4, 6),
+                         effective_to=date(2027, 4, 5), params=json.dumps(params))
+    db.add(row)
+    db.commit()
+    return row
+
+
+@pytest.mark.parametrize("gross, employee_ni, employer_ni", [
+    (Decimal("2500"), Decimal("116.16"), Decimal("312.45")),
+    (Decimal("6000"), Decimal("287.50"), Decimal("837.45")),     # 2 % above the UEL; employer uncapped
+    (Decimal("15000"), Decimal("467.50"), Decimal("2187.45")),
+])
+def test_stored_pre_67_uk_rule_set_gets_the_ni_bands(uk, gross, employee_ni, employer_ni):
+    """Bug #67: the seed never overwrites a stored row, so a UK 2026/27 rule set
+    stored before the fix lacks the band settings; they come from the seeded set."""
+    _store_pre_67_uk_rules(uk)
+    assert seed_payroll_rules(uk) == 1                # only the Iran set; the stored UK row is kept
+    rules = rules_in_force(uk, "uk", date(2026, 11, 30)).params
+    assert rules.insurance_employee_rate_above_ceiling == 0.02
+    assert rules.insurance_employer_floor == 417 and rules.insurance_employer_capped is False
+    c = payroll_service.calculate(pay_type="salaried", base_salary=gross, rules=rules, places=2)
+    assert Decimal(str(c.social_security)) == employee_ni
+    assert Decimal(str(c.employer_social)) == employer_ni
+
+
+def test_stored_uk_rule_set_keeps_band_settings_a_superadmin_set(uk):
+    row = _store_pre_67_uk_rules(uk, insurance_employer_floor=420)
+    shown = rule_set_read(uk.get(PayrollRuleSet, row.id))["params"]
+    assert shown["insurance_employer_floor"] == 420                      # edited value kept
+    assert shown["insurance_employee_rate_above_ceiling"] == 0.02       # missing ones filled
+    assert shown["insurance_employer_capped"] is False
+    assert shown["insurance_floor"] == 1048 and shown["insurance_ceiling"] == 4189
+    assert "insurance_employer_capped" not in json.loads(row.params)   # stored data untouched
 
 
 def test_flat_mode_unchanged_when_no_rules():
@@ -296,11 +356,11 @@ def test_uk_statutory_run_posts_employer_ni(uk):
     run = create_run(PayRunCreate(period_start=date(2026, 5, 1), period_end=date(2026, 5, 31),
                                   pay_date=date(2026, 5, 31)), uk)
     assert run["lines"][0]["income_tax"] == round((3000 - 1048) * 0.2)
-    assert run["lines"][0]["social_security"] == 240
+    assert run["lines"][0]["social_security"] == 156
     posted = post_run(UUID(run["id"]), uk)
     txn = posted["post_transaction_id"]
-    assert _leg(uk, txn, "7101") == (450, 0)
-    assert _leg(uk, txn, "2212") == (0, 240 + 450)
+    assert _leg(uk, txn, "7101") == (387, 0)
+    assert _leg(uk, txn, "2212") == (0, 156 + 387)
 
 
 # ─── 5. HTTP: who may read and who may edit ─────────────────────────────

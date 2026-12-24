@@ -223,6 +223,8 @@ def test_explicit_manual_hours_still_win(db):
 
 def test_same_entry_pays_employee_and_bills_client_once_each(db):
     from app.services.time_billing_service import create_invoice_from_time, payroll_hours_summary
+    from app.services.tax_rate_service import seed_tax_rates
+    seed_tax_rates(db)      # a UK company has its seeded codes: an unseeded one is refused, not billed at 0% (#179)
     ent = _employee(db)
     cli = _client(db)
     _hourly_profile(db, ent, rate=20, monthly=160, tax=0)

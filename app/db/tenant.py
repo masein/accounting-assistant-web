@@ -128,6 +128,20 @@ def _stamp_writes(session: Session, flush_context, instances) -> None:
             obj.company_id = cid_val
 
 
+@event.listens_for(Session, "loaded_as_persistent")
+def _hold_company_rows(session: Session, instance) -> None:
+    """Keep each company row a session loads for as long as the session lives.
+
+    The identity map only holds rows weakly, and the base currency, the locale, the calendar and the AI budgets
+    each read one column of the request's company with ``db.get(Company, ...)`` and let the row go: it was freed
+    at once and the next ``db.get`` went back to the database. /notifications/feed fetched the same company 14
+    times, and on 2026-12-22 (1 Dey, a new Iranian tax season, so one more deadline to check) it went over its
+    query budget. Held here, ``db.get`` finds it; a commit still expires it, so values are as fresh as before."""
+    from app.models.company import Company
+    if isinstance(instance, Company):
+        session.info.setdefault("_held_company_rows", {})[instance.id] = instance
+
+
 def tenant_model_tablenames() -> set[str]:
     """Table names of every model that carries a company_id — used by the
     'no tenant table queried without a filter' safety test."""

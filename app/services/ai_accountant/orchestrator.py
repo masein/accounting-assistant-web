@@ -211,6 +211,8 @@ When the turn carries a "Bank statement imported" context, or the user asks to c
 
 To undo or reverse an entry that is already recorded ("undo the last transaction", "برگردون", "معکوسش کن", "that transfer was wrong, reverse it"), call ``propose_reverse_transaction`` — it mirrors the original's legs server-side, exactly. NEVER build the reversal yourself with ``propose_create_transaction``: hand-authored legs risk repeating the original direction, which DOUBLES the error instead of undoing it. Identify the entry by id/reference when known, else ``last=true``.
 
+A WRONG PERSON, amount or account on an entry already RECORDED (the user confirmed its card: «that was paid by B, not A»): ``replaces`` never changes it — it only withdraws a card still waiting. Call ``propose_reverse_transaction`` for the recorded entry, then propose the corrected entry as a new card WITHOUT ``replaces``. Never re-propose the same entry as if it were a correction: that posts it twice. Say only what the cards do.
+
 # A statement posted by the user's own rules
 
 When the turn carries «[The attached file was imported as a bank statement: statement_id=…]» (or the user names a statement already imported) and says how its rows go — which account money coming in goes to, which account money going out goes to, words like «کارمزد» to a fees account, «به تفکیک تاریخ» / "one voucher per day" — make ONE card with ``propose_post_statement``: never a card per row, never a journal built by hand. First ``search_accounts`` for every account the user names (the bank «بانک دی», «درآمد شهریه», «مخارج مدرسه», «کارمزد بانکی»…); pass the bank as ``bank_account_code`` when the user names one. A named account the chart doesn't have: ask once with ``ask_with_choices`` among the closest accounts (and offer to make a new one), never guess a code. «+» / واریز is money in, «−» / برداشت money out; fees («کارمزد») go by a rule before the out account. The bank side: when the bank the user names differs from the statement's own bank (the file is Parsian's, they said «بانک دی»), ask once with ``ask_with_choices``: the account they named, the statement's bank's own account when the books have one, or a new account for that bank when they have none. A new one is ``new_bank_name`` («بانک پارسیان») instead of ``bank_account_code``: it is made on confirm, never before, and never beside an account the books already have for that bank. Then say in a sentence what the card posts (rows, vouchers, from and to), and what it leaves out.
@@ -1349,7 +1351,7 @@ def turn_language(db, message: str | None, session_id, lang: str) -> str:
 # card gets the refusal once more. A closed period or a future date is final.
 _CORRECTABLE_REFUSALS = {"one_card_per_receipt", "more_back_than_spent", "more_back_than_owed",
                          "toman_not_converted", "unused_seed_account", "place_currency", "stated_currency",
-                         "people_direction", "money_from_person", "own_bank_transfer"}
+                         "people_direction", "money_from_person", "own_bank_transfer", "replaces_posted"}
 
 
 _FIGURE = re.compile(r"[0-9۰-۹]{1,3}(?:[,٬،][0-9۰-۹]{3}){2,}")
@@ -1557,28 +1559,59 @@ def _set_aside_on_never_mind(db: Session, message: str | None, *, user_id: str, 
     return out
 
 
+def _refuse_replacing_posted(db: Session, replaces: str | None, *, user_id: str, session_id: str | None,
+                             tool_name: str) -> None:
+    """A correction of a card the user already confirmed is refused before a card is made (#61): «that was
+    paid by B, not A» drew a second full expense with replaces="previous", nothing pending matched, and both
+    entries stood in the books. ``"previous"`` is the newest card of this kind in this conversation, whatever
+    its status (an older card still waiting is another entry); a token, this user's card in it."""
+    if not replaces or not session_id:
+        return
+    from app.models.ai_accountant import AIProposal
+    q = select(AIProposal).where(AIProposal.user_id == user_id, AIProposal.session_id == session_id)
+    if replaces.strip().lower() == "previous":
+        latest = db.execute(q.where(AIProposal.tool_name == tool_name)
+                            .order_by(AIProposal.created_at.desc()).limit(1)).scalars().first()
+    else:
+        try:
+            token = uuid.UUID(replaces.strip())
+        except ValueError:
+            return
+        latest = db.execute(q.where(AIProposal.confirmation_token == token)).scalars().first()
+    if latest is None or latest.status != "executed":
+        return
+    raise ToolError(
+        f"The card replaces={replaces!r} names ({latest.confirmation_token}) is already confirmed and recorded in "
+        "the books — replaces only withdraws a card still waiting, so this card would post the entry a second "
+        "time. No card was made. If this corrects the recorded entry, call propose_reverse_transaction for it, "
+        "then propose the corrected entry as a new card without replaces; if it is a separate entry, propose it "
+        "again without replaces. Tell the user only what the cards do.",
+        code="replaces_posted")
+
+
 def _withdraw_replaced(db: Session, replaces: str | None, *, user_id: str, session_id: str | None,
                        tool_name: str, new_token: str) -> str | None:
     """Withdraw the card a corrected one replaces: this user's, in this
-    conversation, still pending. ``"previous"`` is the latest of the same kind.
-    The token it withdrew, or None (nothing pending matched: a made-up token
-    is ignored, never someone else's card)."""
+    conversation, still pending. ``"previous"`` is the latest of the same kind,
+    whatever its status: when that one is no longer waiting, an older waiting
+    card is another entry and stays (#61). The token it withdrew, or None
+    (nothing pending matched: a made-up token is ignored, never someone else's card)."""
     if not replaces or not session_id:
         return None
     from app.models.ai_accountant import AIProposal
     q = (select(AIProposal)
-         .where(AIProposal.user_id == user_id, AIProposal.session_id == session_id, AIProposal.status == "pending",
+         .where(AIProposal.user_id == user_id, AIProposal.session_id == session_id,
                 AIProposal.confirmation_token != uuid.UUID(str(new_token))))
     if replaces.strip().lower() == "previous":
         old = db.execute(q.where(AIProposal.tool_name == tool_name)
-                         .order_by(AIProposal.created_at.desc())).scalars().first()
+                         .order_by(AIProposal.created_at.desc()).limit(1)).scalars().first()
     else:
         try:
             token = uuid.UUID(replaces.strip())
         except ValueError:
             return None
         old = db.execute(q.where(AIProposal.confirmation_token == token)).scalars().first()
-    if old is None:
+    if old is None or old.status != "pending":
         return None
     old.status = "cancelled"
     if old.approval_status == "requested":
@@ -2155,6 +2188,9 @@ async def run_chat_turn(
 
             progress.emit("tool", tool=call.name, lang=lang)
             try:
+                if tool.category == "proposal":
+                    _refuse_replacing_posted(db, getattr(args, "replaces", None), user_id=user_id,
+                                             session_id=tool_ctx.chat_session_id, tool_name=call.name)
                 result = await tool.run(tool_ctx, args)
             except ToolError as e:
                 tool_result_messages.append(ChatMessage(

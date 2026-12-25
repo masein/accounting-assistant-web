@@ -275,6 +275,16 @@ If you must refuse on ethical/legal grounds, never give a bare "I can't help wit
 """
 
 
+# The Jalali rules above are for Iranian books (#144): a Persian «این فصل» in a UK company became the Jalali season
+# and «سه‌ماهه اکتبر تا دسامبر ۲۰۲۶» Dey–Esfand. A Gregorian company is told they are not its own.
+_GREGORIAN_BOOKS = ("\n\nThese books keep the Gregorian calendar, whatever language the user writes in: the rules "
+                    "above for an Iranian (Jalali-calendar) company do not apply. A named month (October, «اکتبر», "
+                    "«أكتوبر»), last month («ماه گذشته»), this quarter («این فصل», «این سه‌ماهه», «هذا الربع»: a "
+                    "calendar quarter such as 1 October to 31 December) and this year are Gregorian months, quarters "
+                    "and years, never a Jalali month or season. Today is given in the Gregorian calendar only; don't "
+                    "write Jalali dates.")
+
+
 # Appended to SYSTEM_PROMPT for personal-mode tenants (kind='personal',
 # role='personal'). Every behavioural rule above still applies — same tools,
 # same proposal flow, same refusals; this only reframes WHO you're helping
@@ -1173,27 +1183,39 @@ _UNPAID_WORDS = ("unpaid open outstanding owe owes owed owing balance balances "
                  "نشده پرداخت‌نشده باز مانده بدهی بدهکار معوق")
 
 
+def _jalali_months(sent: tuple[str | None, str | None]) -> bool:
+    """The dates run from the first day of a Jalali month to the last day of one (Aban, a season, Dey–Esfand)."""
+    from app.services.calendar_periods import JALALI, month_bounds_of
+    try:
+        first, last = (_date_cls.fromisoformat(d) for d in sent)
+    except (TypeError, ValueError):
+        return False
+    return month_bounds_of(first, JALALI)[0] == first and month_bounds_of(last, JALALI)[1] == last
+
+
 def _asked_period(name: str, tool_input: dict, message: str | None, today: _date_cls, db) -> dict:
-    """list_invoices/get_tax_summary with the dates of the month asked about, when the model sent no dates or
-    exactly the current quarter (Gregorian or Jalali season, start to end): the VAT period it falls back to."""
+    """list_invoices/get_tax_summary with the dates of the month, quarter or months asked about, when the model sent
+    no dates, exactly the current quarter (Gregorian or Jalali season, start to end; the VAT period it falls back
+    to) or, in a Gregorian company, Jalali months, which a Persian question there never means (#144)."""
     if name not in ("list_invoices", "get_tax_summary") or not isinstance(tool_input, dict):
         return tool_input
     from app.services.calendar_periods import (
         GREGORIAN, JALALI, company_calendar, key_bounds, quarter_bounds, quarter_key)
-    from .date_resolver import asked_month, words_of
+    from .date_resolver import asked_month, asked_span, words_of
     words = set(words_of(message))
     if name == "list_invoices" and words & set(words_of(_DUE_WORDS)):
         return tool_input
     cal = company_calendar(db)
     key = asked_month(message, today, cal)
-    if not key:
+    span = key_bounds(key) if key else asked_span(message, today, cal)
+    if not span:
         return tool_input
     sent = _gregorian_dates({k: tool_input.get(k) for k in ("from_date", "to_date")})
     sent = tuple(str(sent[k]) if sent[k] else None for k in ("from_date", "to_date"))
     quarters = {tuple(d.isoformat() for d in quarter_bounds(quarter_key(today, c))) for c in (GREGORIAN, JALALI)}
-    if sent != (None, None) and sent not in quarters:
+    if sent != (None, None) and sent not in quarters and not (cal == GREGORIAN and _jalali_months(sent)):
         return tool_input
-    first, last = key_bounds(key)
+    first, last = span
     out = dict(tool_input, from_date=first.isoformat(), to_date=last.isoformat())
     if name == "list_invoices" and "open_only" not in tool_input and not words & set(words_of(_UNPAID_WORDS)):
         out.update(open_only=False, issued_only=True)                   # paid or not; no drafts, voided, canceled
@@ -1910,6 +1932,8 @@ async def run_chat_turn(
         if system_prompt.startswith(SYSTEM_PROMPT):
             sections = groups | ({"reply"} if reply_to else set()) | ({"attachments"} if (ocr_context or attachment_ids) else set())
             system_prompt = _routing.instructions(SYSTEM_PROMPT, sections) + system_prompt[len(SYSTEM_PROMPT):]
+    if not jalali_books:
+        system_prompt += _GREGORIAN_BOOKS
     # Fold OCR context into the user's turn so the model can reason over the
     # attached document's fields. Persist the augmented text so a session
     # replay still carries the document context.

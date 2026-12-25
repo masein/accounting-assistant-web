@@ -674,6 +674,35 @@ class TestCorrectedCardReplacesTheOld:
         told = [m for m in client.sent[1] if m.role == "tool"][-1]
         assert told.is_error and "already" in told.text and "propose_reverse_transaction" in told.text
 
+    def test_previous_is_the_newest_card_even_with_an_older_one_waiting(self, db: Session) -> None:
+        """#61 review: an older card still waiting and a newer one the user confirmed; «that was paid by B» names
+        the confirmed one. It must not post it twice, nor withdraw the unrelated waiting card."""
+        from app.services.ai_accountant.execute_service import execute_proposal
+        first = asyncio.run(run_chat_turn(
+            db, user_id="u1", user_message="۲ میلیون تومان لوازم التحریر از بانک خریدیم",
+            client=_FakeClient([_assistant_tool_call("propose_create_transaction", self._voucher(20_000_000)),
+                                _assistant_text("پیش‌نویس آماده است.")])))
+        waiting = first.proposals[0]["confirmation_token"]
+        second = asyncio.run(run_chat_turn(
+            db, user_id="u1", user_message="۳ میلیون تومان لوازم التحریر هم خریدیم", session_id=first.session_id,
+            client=_FakeClient([_assistant_tool_call("propose_create_transaction", self._voucher(30_000_000)),
+                                _assistant_text("پیش‌نویس آماده است.")])))
+        confirmed = second.proposals[0]["confirmation_token"]
+        execute_proposal(db, confirmation_token=confirmed, actor_user_id="u1", actor_username="t")
+        posted = db.execute(select(Transaction)).scalars().all()
+        client = _FakeClient([
+            _assistant_tool_call("propose_create_transaction", self._voucher(30_000_000, replaces="previous")),
+            _assistant_text("اصلاح شد."), _assistant_text("نمی‌توانم.")])
+        again = asyncio.run(run_chat_turn(
+            db, user_id="u1", user_message="این رو امین داده بود نه امیر", session_id=first.session_id,
+            client=client))
+        assert again.proposals == []                    # no second copy of the posted entry
+        status = {str(p.confirmation_token): p.status for p in db.execute(select(AIProposal)).scalars()}
+        assert status == {waiting: "pending", confirmed: "executed"}
+        assert db.execute(select(Transaction)).scalars().all() == posted
+        told = [m for m in client.sent[1] if m.role == "tool"][-1]
+        assert told.is_error and "propose_reverse_transaction" in told.text
+
 
 class TestTheModelsSlips:
     """AI QA on migrated books (2026-10-12): figures miscopied from the tools,

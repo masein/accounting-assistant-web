@@ -1540,17 +1540,15 @@ def _refuse_replacing_posted(db: Session, replaces: str | None, *, user_id: str,
                              tool_name: str) -> None:
     """A correction of a card the user already confirmed is refused before a card is made (#61): «that was
     paid by B, not A» drew a second full expense with replaces="previous", nothing pending matched, and both
-    entries stood in the books. ``"previous"`` is posted when this conversation has no card of this kind
-    waiting and its latest one was executed; a token, when it is this user's executed card."""
+    entries stood in the books. ``"previous"`` is the newest card of this kind in this conversation, whatever
+    its status (an older card still waiting is another entry); a token, this user's card in it."""
     if not replaces or not session_id:
         return
     from app.models.ai_accountant import AIProposal
     q = select(AIProposal).where(AIProposal.user_id == user_id, AIProposal.session_id == session_id)
     if replaces.strip().lower() == "previous":
-        q = q.where(AIProposal.tool_name == tool_name)
-        if db.execute(q.where(AIProposal.status == "pending").limit(1)).scalars().first() is not None:
-            return                                          # _withdraw_replaced withdraws the waiting one
-        latest = db.execute(q.order_by(AIProposal.created_at.desc())).scalars().first()
+        latest = db.execute(q.where(AIProposal.tool_name == tool_name)
+                            .order_by(AIProposal.created_at.desc()).limit(1)).scalars().first()
     else:
         try:
             token = uuid.UUID(replaces.strip())
@@ -1562,33 +1560,35 @@ def _refuse_replacing_posted(db: Session, replaces: str | None, *, user_id: str,
     raise ToolError(
         f"The card replaces={replaces!r} names ({latest.confirmation_token}) is already confirmed and recorded in "
         "the books — replaces only withdraws a card still waiting, so this card would post the entry a second "
-        "time. No card was made. To change a recorded entry, call propose_reverse_transaction for it, then "
-        "propose the corrected entry as a new card without replaces. Tell the user only what the cards do.",
+        "time. No card was made. If this corrects the recorded entry, call propose_reverse_transaction for it, "
+        "then propose the corrected entry as a new card without replaces; if it is a separate entry, propose it "
+        "again without replaces. Tell the user only what the cards do.",
         code="replaces_posted")
 
 
 def _withdraw_replaced(db: Session, replaces: str | None, *, user_id: str, session_id: str | None,
                        tool_name: str, new_token: str) -> str | None:
     """Withdraw the card a corrected one replaces: this user's, in this
-    conversation, still pending. ``"previous"`` is the latest of the same kind.
-    The token it withdrew, or None (nothing pending matched: a made-up token
-    is ignored, never someone else's card)."""
+    conversation, still pending. ``"previous"`` is the latest of the same kind,
+    whatever its status: when that one is no longer waiting, an older waiting
+    card is another entry and stays (#61). The token it withdrew, or None
+    (nothing pending matched: a made-up token is ignored, never someone else's card)."""
     if not replaces or not session_id:
         return None
     from app.models.ai_accountant import AIProposal
     q = (select(AIProposal)
-         .where(AIProposal.user_id == user_id, AIProposal.session_id == session_id, AIProposal.status == "pending",
+         .where(AIProposal.user_id == user_id, AIProposal.session_id == session_id,
                 AIProposal.confirmation_token != uuid.UUID(str(new_token))))
     if replaces.strip().lower() == "previous":
         old = db.execute(q.where(AIProposal.tool_name == tool_name)
-                         .order_by(AIProposal.created_at.desc())).scalars().first()
+                         .order_by(AIProposal.created_at.desc()).limit(1)).scalars().first()
     else:
         try:
             token = uuid.UUID(replaces.strip())
         except ValueError:
             return None
         old = db.execute(q.where(AIProposal.confirmation_token == token)).scalars().first()
-    if old is None:
+    if old is None or old.status != "pending":
         return None
     old.status = "cancelled"
     if old.approval_status == "requested":

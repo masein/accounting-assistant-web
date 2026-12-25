@@ -368,3 +368,69 @@ def asked_month(message: str | None, today: date, cal: str) -> str | None:
                               (w.isdigit() and len(w) == 4) for w in rest):
         return None
     return found.pop()
+
+
+# --- the quarter or run of months a question asks about (#144) ----------------------------------------------------
+# «مالیات این فصل» in a UK company came to get_tax_summary as the Jalali season and «سه‌ماهه اکتبر تا دسامبر ۲۰۲۶» as
+# Dey–Esfand. As for one month, only the clear cases count: this or last quarter, or months with their year.
+_THIS_QUARTER = _keys("this quarter", "current quarter", "این فصل", "فصل جاری", "این سه‌ماهه", "این سه ماهه",
+                      "سه‌ماهه جاری", "هذا الربع", "الربع الحالي", "هذا الفصل", "الفصل الحالي")
+_LAST_QUARTER = _keys("last quarter", "previous quarter", "فصل گذشته", "فصل قبل", "فصل پیش", "سه‌ماهه گذشته",
+                      "سه‌ماهه قبل", "الربع الماضي", "الربع السابق", "الفصل الماضي", "الفصل السابق")
+_QUARTER_WORDS = set(words_of("quarter فصل سه‌ماهه ربع الربع from از من"))     # «سه‌ماهه اکتبر تا دسامبر»
+_TO = set(words_of("to until till through thru تا الی الى حتى"))
+
+
+def _month_at(words: list[str], i: int) -> tuple[int, int] | None:
+    """(month, words it takes) of a Gregorian month name at ``words[i]``."""
+    for name, n in ((tuple(words[i:i + 2]), min(2, len(words) - i)), ((words[i],), 1), ((_bare(words[i]),), 1)):
+        if name in _MONTH_NAMES:
+            return _MONTH_NAMES[name], n
+    return None
+
+
+def _year_at(words: list[str], i: int) -> int | None:
+    w = words[i] if i < len(words) else ""
+    return int(w) if w.isdigit() and 1700 <= int(w) <= 2999 else None
+
+
+def asked_span(message: str | None, today: date, cal: str) -> tuple[date, date] | None:
+    """(first, last) day of the quarter or run of months the message asks about: this or last quarter in the company
+    calendar ``cal`` ("this quarter", «این فصل», «هذا الربع»), or Gregorian months with their year ("October to
+    December 2026", «اکتبر تا دسامبر ۲۰۲۶»). None for anything else: two periods, "the last quarter", months without
+    a year, another month or year, a day next to a month («۱ تا ۳۰ نوامبر ۲۰۲۶»), or another period word anywhere."""
+    from app.services.calendar_periods import key_bounds, quarter_bounds, quarter_key
+    words = words_of(message)
+    found, rest, i = [], [], 0
+    while i < len(words):
+        phrase = next((p for p in (tuple(words[i:i + 3]), tuple(words[i:i + 2]))
+                       if p in _THIS_QUARTER or p in _LAST_QUARTER), None)
+        first = _month_at(words, i)
+        if phrase:
+            if i and words[i - 1] == "the" and phrase[0] == "last":
+                return None
+            key = quarter_key(today, cal)
+            if phrase in _LAST_QUARTER:
+                key = quarter_key(quarter_bounds(key)[0] - timedelta(days=1), cal)
+            found.append(quarter_bounds(key))
+            i += len(phrase)
+            continue
+        if first:
+            m1, j = first[0], i + first[1]
+            y1 = _year_at(words, j)
+            j += 1 if y1 else 0
+            second = _month_at(words, j + 1) if j < len(words) and words[j] in _TO else None
+            y2 = _year_at(words, j + 1 + second[1]) if second else None
+            if not second or not y2 or (y1 and y1 != y2) or m1 > second[0] or (i and words[i - 1][:1].isdigit()):
+                return None
+            found.append((key_bounds(f"{y2}-{m1:02d}")[0], key_bounds(f"{y2}-{second[0]:02d}")[1]))
+            i = j + 2 + second[1]
+            continue
+        rest.append(words[i])
+        i += 2 if tuple(words[i:i + 2]) == ("چند", "تا") else 1
+    if len(found) != 1 or any(
+            w not in _QUARTER_WORDS and (w in _OTHER_PERIOD or _bare(w) in _OTHER_PERIOD or w in _TO or
+                                         (w.isdigit() and len(w) == 4) or (w,) in _MONTH_NAMES)
+            for w in rest) or any(p in _LAST_MONTH | _THIS_MONTH for p in zip(rest, rest[1:])):
+        return None
+    return found[0]

@@ -649,6 +649,31 @@ class TestCorrectedCardReplacesTheOld:
         status = {str(p.confirmation_token): p.status for p in db.execute(select(AIProposal)).scalars()}
         assert status[old] == "pending"                 # a separate entry stays a separate card
 
+    @pytest.mark.parametrize("by_token", [False, True])
+    def test_a_card_already_posted_is_not_posted_again(self, db: Session, by_token: bool) -> None:
+        """#61 (chat review 2026-11-30): «that was paid by B, not A» on a card the user had already confirmed drew
+        a second full card with replaces="previous"; nothing pending matched, so both entries stood in the books."""
+        from app.services.ai_accountant.execute_service import execute_proposal
+        first = asyncio.run(run_chat_turn(
+            db, user_id="u1", user_message="۲ میلیون تومان لوازم التحریر از بانک خریدیم",
+            client=_FakeClient([_assistant_tool_call("propose_create_transaction", self._voucher(20_000_000)),
+                                _assistant_text("پیش‌نویس آماده است.")])))
+        old = first.proposals[0]["confirmation_token"]
+        execute_proposal(db, confirmation_token=old, actor_user_id="u1", actor_username="t")
+        posted = db.execute(select(Transaction)).scalars().all()
+        client = _FakeClient([
+            _assistant_tool_call("propose_create_transaction",
+                                 self._voucher(20_000_000, replaces=old if by_token else "previous")),
+            _assistant_text("اصلاح شد."), _assistant_text("نمی‌توانم.")])
+        again = asyncio.run(run_chat_turn(
+            db, user_id="u1", user_message="این رو امین داده بود نه امیر", session_id=first.session_id,
+            client=client))
+        assert again.proposals == []                    # no second copy of the posted entry
+        assert [p.status for p in db.execute(select(AIProposal)).scalars()] == ["executed"]
+        assert db.execute(select(Transaction)).scalars().all() == posted
+        told = [m for m in client.sent[1] if m.role == "tool"][-1]
+        assert told.is_error and "already" in told.text and "propose_reverse_transaction" in told.text
+
 
 class TestTheModelsSlips:
     """AI QA on migrated books (2026-10-12): figures miscopied from the tools,

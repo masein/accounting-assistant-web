@@ -12,7 +12,7 @@ import uuid
 from datetime import date as _date
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
 from app.models.entity import Entity
@@ -227,6 +227,13 @@ class InvoiceLineIn(BaseModel):
     quantity: float = Field(1, gt=0)
     unit_price: Money = Field(..., ge=0, description="Pence included: £19.99 is 19.99 (never ×100).")
     tax_rate: float = Field(0, ge=0, le=100)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _description(cls, v):
+        # stripped before min_length, so a line of only spaces is refused here
+        # rather than when the user approves the card (#168)
+        return v.strip() if isinstance(v, str) else v
 
 
 class ProposeCreateInvoiceInput(Replaceable):

@@ -340,3 +340,32 @@ def test_template_rates_checked_when_saved(auth_client, customer, iran_rates):
     assert r.status_code == 422, r.text
     assert auth_client.get(f"/recurring-invoices/{t['id']}").json()["total"] == 5_500_000
     assert auth_client.patch(f"/recurring-invoices/{t['id']}", json={"status": "paused"}).status_code == 200
+
+
+# ─── 5. A line saved with a blank name before #168 ─────────────────────
+
+def test_legacy_template_with_blank_line_name(db, company):
+    """Its total (the list, the forecast) still reads; issuing it is refused
+    and recorded on the template instead of stopping the run."""
+    from app.models.recurring_invoice import RecurringInvoice
+    with company():
+        bad = _template(db, start=date(2026, 9, 1), items=[
+            {"product_name": "  ", "quantity": 1, "unit_price": 1000, "tax_rate": 20}])
+        good = _template(db, start=date(2026, 9, 1))
+        assert svc.template_total(db, bad, bad.next_run_date) == 1200
+        out = svc.generate_due(db, today=date(2026, 9, 1))
+        assert out["failed"] == 1 and out["issued"] == 1 and len(_invoices(db, good)) == 1
+        bad = db.get(RecurringInvoice, bad.id)
+        assert _invoices(db, bad) == [] and "no longer valid" in bad.last_error
+
+
+def test_legacy_template_with_blank_line_name_lists_over_http(auth_client, db, customer):
+    t = auth_client.post("/recurring-invoices", json=_body(customer, generate_now=False)).json()
+    from app.models.recurring_invoice import RecurringInvoice
+    row = db.get(RecurringInvoice, uuid.UUID(t["id"]))
+    row.items = json.dumps([{"product_name": "  ", "quantity": 1, "unit_price": 5_000_000}])
+    db.commit()
+    r = auth_client.get("/recurring-invoices")
+    assert r.status_code == 200, r.text
+    listed = [x for x in r.json() if x["id"] == t["id"]]
+    assert listed and listed[0]["total"] == 5_000_000

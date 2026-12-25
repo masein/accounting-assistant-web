@@ -90,6 +90,11 @@ def template_lines(t: RecurringInvoice, *, strict: bool = True) -> list:
         tr = it.get("tax_treatment")
         if not strict and isinstance(tr, str) and tr.strip().lower() not in TREATMENTS:
             it = {**it, "tax_treatment": "standard"}
+        name = it.get("product_name")
+        if not strict and isinstance(name, str) and not name.strip():
+            # a line saved with a blank name before #168: still counted in the
+            # list's total and the forecast; issuing refuses it below
+            it = {**it, "product_name": "-"}
         try:
             out.append(InvoiceItemCreate(**it))
         except ValidationError:

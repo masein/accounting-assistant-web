@@ -28,14 +28,15 @@ JURISDICTION_TREATMENTS = {"IR": ("standard", "zero_rated", "exempt")}
 # how a message names them to the reader
 JURISDICTION_NAMES = {"UK": "the UK", "IR": "Iran", "OM": "Oman", "AE": "the UAE"}
 # A company in these jurisdictions bills only its own country's tax codes, and
-# a code only on dates it is in force (#124, #141; #1 is still open for UK and IR).
-OWN_CODES_ONLY = frozenset({"OM", "AE"})
+# a code only on dates it is in force (#124, #141, #179; #1 is still open for IR).
+OWN_CODES_ONLY = frozenset({"OM", "AE", "UK"})
 # Codes that carry their treatment: an Omani zero-rated or exempt supply is
 # one by its code, so it is not reported as a standard-rated supply at 0%.
 CODE_TREATMENTS = {"OM_VAT_ZERO": "zero_rated", "OM_VAT_ZERO_FOOD_2026": "zero_rated",
                    "OM_VAT_EXEMPT": "exempt",
                    "AE_VAT_ZERO": "zero_rated", "AE_VAT_EXEMPT": "exempt",
-                   "AE_VAT_REVERSE_CHARGE": "reverse_charge"}
+                   "AE_VAT_REVERSE_CHARGE": "reverse_charge",
+                   "UK_VAT_ZERO_DOMESTIC_ELECTRICITY": "zero_rated"}
 TREATMENT_NAMES = {"standard": "The standard rate", "zero_rated": "Zero rating",
                    "exempt": "Exemption", "reverse_charge": "Reverse charge"}
 
@@ -43,10 +44,17 @@ TREATMENT_NAMES = {"standard": "The standard rate", "zero_rated": "Zero rating",
 # effective-dated selection is exercised. (Dates mirror real VAT changes.)
 _SEED_RATES: list[tuple[str, str, str, float, str, str | None]] = [
     # (code, jurisdiction, description, rate, effective_from, effective_to)
-    ("UK_VAT_STANDARD", "UK", "UK VAT standard rate", 17.5, "2008-12-01", "2011-01-03"),
+    # 15% from 1 Dec 2008 to 31 Dec 2009 (the temporary cut), 17.5% again until 3 Jan 2011 (#82)
+    ("UK_VAT_STANDARD", "UK", "UK VAT standard rate", 15.0, "2008-12-01", "2009-12-31"),
+    ("UK_VAT_STANDARD", "UK", "UK VAT standard rate", 17.5, "2010-01-01", "2011-01-03"),
     ("UK_VAT_STANDARD", "UK", "UK VAT standard rate", 20.0, "2011-01-04", None),
     ("UK_VAT_REDUCED", "UK", "UK VAT reduced rate", 5.0, "2008-12-01", None),
     ("UK_VAT_ZERO", "UK", "UK VAT zero rate", 0.0, "2008-12-01", None),
+    # Domestic electricity in Great Britain (not Northern Ireland, which stays
+    # at 5%) is zero-rated from 1 Oct 2026 to 31 Mar 2027 (HMRC Revenue and
+    # Customs Brief 10 (2026)). The end date lives here only: change it here.
+    ("UK_VAT_ZERO_DOMESTIC_ELECTRICITY", "UK", "UK VAT zero rate: domestic electricity (Great Britain)",
+     0.0, "2026-10-01", "2027-03-31"),
     ("IR_VAT_STANDARD", "IR", "Iran VAT standard rate", 8.0, "2015-03-21", "2019-03-20"),
     ("IR_VAT_STANDARD", "IR", "Iran VAT standard rate", 9.0, "2019-03-21", "2024-03-19"),
     # 10% from 1 Farvardin 1403 (2024-03-20), the budget law's rate
@@ -67,13 +75,21 @@ _SEED_RATES: list[tuple[str, str, str, float, str, str | None]] = [
     ("AE_VAT_REVERSE_CHARGE", "AE", "UAE VAT reverse charge", 5.0, "2018-01-01", None),
 ]
 
+# A row an earlier seed got wrong, as that seed left it: (code, effective_from)
+# → (rate, effective_to). Found exactly so, it takes the seed's values now; a
+# row the company changed doesn't match and is left alone.
+_SEED_CORRECTIONS: dict[tuple[str, str], tuple[float, str | None]] = {
+    ("UK_VAT_STANDARD", "2008-12-01"): (17.5, "2011-01-03"),      # #82: 15% until 31 Dec 2009
+}
+
 
 def seed_tax_rates(db: Session) -> int:
     """Insert the standard rate rows that don't already exist (idempotent by
     code + effective_from), and close a seeded rate the code has since ended:
-    Iran's 9% was open-ended until the 10% of 1403 was added. A row the
-    company changed (another rate, or an end date of its own) is left alone.
-    Returns the number of rows inserted or closed."""
+    Iran's 9% was open-ended until the 10% of 1403 was added. A row an earlier
+    seed got wrong (``_SEED_CORRECTIONS``) is corrected. A row the company
+    changed (another rate, or an end date of its own) is left alone.
+    Returns the number of rows inserted, closed or corrected."""
     inserted = 0
     for code, juris, desc, rate, eff_from, eff_to in _SEED_RATES:
         ef = date.fromisoformat(eff_from)
@@ -81,6 +97,13 @@ def seed_tax_rates(db: Session) -> int:
             select(TaxRate).where(TaxRate.code == code, TaxRate.effective_from == ef)
         ).scalars().first()
         if existing is not None:
+            old = _SEED_CORRECTIONS.get((code, eff_from))
+            if old is not None and float(existing.rate) == old[0] and existing.effective_to == (
+                    date.fromisoformat(old[1]) if old[1] else None):
+                existing.rate = rate
+                existing.effective_to = date.fromisoformat(eff_to) if eff_to else None
+                inserted += 1
+                continue
             if eff_to and existing.effective_to is None and float(existing.rate) == rate:
                 existing.effective_to = date.fromisoformat(eff_to)
                 inserted += 1

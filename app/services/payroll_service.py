@@ -11,9 +11,10 @@ Model (all amounts whole currency units):
 
 Statutory mode (``rules`` given — see app/services/payroll_rules.py):
   gross            = base pay + fixed allowances (Iran: مسکن، بن، اولاد، سنوات)
-  insurable_wage   = clamp(gross − non-insurable allowances, floor, ceiling)
-  social_security  = round(insurable · employee_rate)        # worker's share
-  employer_social  = round(insurable · employer_rate)        # employer's cost
+  insurable_wage   = min(gross − non-insurable allowances, ceiling)
+  social_security  = round((insurable − floor)⁺ · employee_rate
+                           + (wage above ceiling) · employee_rate_above_ceiling)   # worker's share
+  employer_social  = round((insurable or uncapped wage − employer floor)⁺ · employer_rate)  # employer's cost
   taxable_base     = gross − pre_tax [− social_security if the locale deducts it]
   income_tax       = progressive over the monthly brackets
   net_pay          = gross − pre_tax − income_tax − social_security
@@ -218,13 +219,19 @@ def calculate(
         )
         gross += allowances
         pre_tax = _round(_d(gross) * _d(pension_rate), places)
-        insurable = max(0, gross - non_insurable)
-        if rules.insurance_ceiling is not None:
-            insurable = min(insurable, _round(rules.insurance_ceiling, places))
-        if insurable < _d(rules.insurance_floor or 0):
-            insurable = 0
-        social_security = _round(_d(insurable) * _d(rules.insurance_employee_rate), places)
-        employer_social = _round(_d(insurable) * _d(rules.insurance_employer_rate), places)
+        wage = max(0, gross - non_insurable)
+        ceiling = None if rules.insurance_ceiling is None else _d(_round(rules.insurance_ceiling, places))
+        insurable = wage if ceiling is None else min(wage, _round(rules.insurance_ceiling, places))
+        floor = _d(rules.insurance_floor or 0)
+        # Employee: the main rate between the floor and the ceiling, the upper rate above it.
+        employee = max(Decimal(0), _d(insurable) - floor) * _d(rules.insurance_employee_rate)
+        if ceiling is not None and _d(wage) > max(ceiling, floor):
+            employee += (_d(wage) - max(ceiling, floor)) * _d(rules.insurance_employee_rate_above_ceiling)
+        social_security = _round(employee, places)
+        # Employer: its rate above its own threshold, capped only if the rules say so.
+        er_floor = floor if rules.insurance_employer_floor is None else _d(rules.insurance_employer_floor)
+        er_base = insurable if rules.insurance_employer_capped else wage
+        employer_social = _round(max(Decimal(0), _d(er_base) - er_floor) * _d(rules.insurance_employer_rate), places)
         taxable_base = gross - pre_tax - (social_security if rules.insurance_reduces_taxable else 0)
         income_tax = progressive_tax(max(0, taxable_base), rules.tax_brackets, places)
     else:

@@ -18,8 +18,11 @@ the old line-by-line fold as a reference and checks both agree on random books:
   expense journal has none), clients its client links ("Unassigned client");
   a party linked twice counts twice, as before;
 * aging adds a journal's receivable (current-liability) increase to its
-  clients' (vendors') age bucket and takes a decrease from the oldest bucket
-  first, journals in date order.
+  clients' (vendors') bucket and takes a decrease from the oldest bucket
+  first, journals in date order. An increase is due on the due date of the
+  invoice it recognises, else 30 days after the journal (the terms the
+  fold always assumed): current until then, overdue after, and "due this
+  week" when that date is in the next seven days (#123).
 
 Which account is revenue, expense, receivable or a current liability is still
 decided in Python from the account code (one query over the chart); the
@@ -30,7 +33,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Callable
 
 from sqlalchemy import and_, case, func, literal, or_, select
@@ -38,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from app.models.account import Account
 from app.models.entity import Entity, TransactionEntity
+from app.models.invoice import Invoice
 from app.models.transaction import Transaction, TransactionAttachment, TransactionLine
 from app.services.reporting.common import EXPENSE, REVENUE, classify_account_code
 from app.core.money import plain
@@ -48,6 +52,8 @@ UNKNOWN_PARTY = "Unknown"
 VENDOR_ROLES = ("payee", "supplier")
 # str.strip() in the old fold; the ASCII whitespace a pasted description carries.
 _BLANKS = " \t\r\n"
+# when a journal is due if no invoice says otherwise: the age buckets' "current"
+DEFAULT_TERMS = timedelta(days=30)
 
 
 def _bucket_by_age(days_old: int) -> str:
@@ -319,15 +325,23 @@ def fold_dashboard(
     # Aging: journals that move a receivable or a current liability, in date
     # order, with their links (one row per link, one with NULLs if none).
     moves = or_(per_txn.c.recv != 0, per_txn.c.liab != 0)
+    # The due date of the invoice a journal recognises (one row per journal).
+    due = (
+        select(Invoice.transaction_id.label("tid"), func.min(Invoice.due_date).label("due"))
+        .where(Invoice.transaction_id.is_not(None))
+        .group_by(Invoice.transaction_id)
+        .subquery("due")
+    )
     # Rows come grouped by journal (the id is the last sort key), so a new id
     # starts a new journal — no dict of UUIDs to hash.
     journals: list = []
     prev = None
-    for tid, day, recv, liab, link_role, link_name, has_link in run(
-        select(Transaction.id, Transaction.date, per_txn.c.recv, per_txn.c.liab,
+    for tid, day, due_date, recv, liab, link_role, link_name, has_link in run(
+        select(Transaction.id, Transaction.date, due.c.due, per_txn.c.recv, per_txn.c.liab,
                TransactionEntity.role, Entity.name, TransactionEntity.id.is_not(None))
         .select_from(Transaction)
         .join(per_txn, per_txn.c.tid == Transaction.id)
+        .outerjoin(due, due.c.tid == Transaction.id)
         .outerjoin(TransactionEntity, TransactionEntity.transaction_id == Transaction.id)
         .outerjoin(Entity, TransactionEntity.entity_id == Entity.id)
         .where(*live, moves)
@@ -335,7 +349,7 @@ def fold_dashboard(
     ):
         if tid != prev:
             prev = tid
-            j = (day, plain(recv or 0), plain(liab or 0), [], [])
+            j = (due_date or day + DEFAULT_TERMS, plain(recv or 0), plain(liab or 0), [], [])
             journals.append(j)
         if has_link:
             r = (link_role or "").lower()
@@ -345,12 +359,12 @@ def fold_dashboard(
             elif r in VENDOR_ROLES:
                 j[4].append(n)
 
-    for day, recv, liab, clients, vendors in journals:
+    for due_on, recv, liab, clients, vendors in journals:
         clients = clients or [UNASSIGNED_CLIENT]
         vendors = vendors or [UNASSIGNED_VENDOR]
-        age_days = max(0, (today - day).days)
-        bucket = _bucket_by_age(age_days)
-        due_this_week = 23 <= age_days <= 30
+        # days past the due date, counted on from the end of the terms
+        bucket = _bucket_by_age(max(0, (today - due_on + DEFAULT_TERMS).days))
+        due_this_week = today <= due_on <= today + timedelta(days=7)
         if recv > 0:
             for c in clients:
                 out.ar_buckets[c][bucket] += recv

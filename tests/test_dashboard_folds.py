@@ -435,6 +435,42 @@ def test_what_is_owed_from_over_a_year_ago_stays_on_the_dashboard(db, owner):
     assert _dashboard(owner)["ar_aging"] == []
 
 
+def _invoice_for(db, o, t, *, kind, due_in):
+    with use_company(o["company"].id):
+        db.add(Invoice(id=uuid.uuid4(), number=f"INV-{uuid.uuid4().hex[:8]}", kind=kind, status="issued",
+                       issue_date=t.date, due_date=TODAY + timedelta(days=due_in), amount=1, currency="IRR",
+                       entity_id=o["aria"].id, transaction_id=t.id))
+        db.commit()
+
+
+def test_an_invoice_is_due_and_overdue_by_its_due_date_not_its_age(db, owner):
+    """#123: "due this week" was a journal 23–30 days old and the aging its
+    age, whatever the invoice's due date — a sale issued 45 days ago and due
+    in 60 showed as overdue, one due in 120 days as due this week."""
+    rev = sorted(c for c in owner["acc"] if c.startswith("41") and len(c) >= 4)[0]
+    exp = sorted(c for c in owner["acc"] if classify_account_code(c) == EXPENSE and len(c) >= 4)[0]
+    not_yet = _post(db, owner, days_ago=45, lines=[("1112", 500_000, 0), (rev, 0, 500_000)], entity=owner["aria"])
+    _invoice_for(db, owner, not_yet, kind="sales", due_in=60)
+    far = _post(db, owner, days_ago=26, lines=[("1112", 40_000, 0), (rev, 0, 40_000)], entity=owner["aria"])
+    _invoice_for(db, owner, far, kind="sales", due_in=120)
+    soon = _post(db, owner, days_ago=2, lines=[("1112", 3_000, 0), (rev, 0, 3_000)], entity=owner["aria"])
+    _invoice_for(db, owner, soon, kind="sales", due_in=5)
+    late = _post(db, owner, days_ago=10, lines=[("1112", 200, 0), (rev, 0, 200)], entity=owner["aria"])
+    _invoice_for(db, owner, late, kind="sales", due_in=-3)
+    bill = _post(db, owner, days_ago=50, lines=[(exp, 7_000, 0), ("2110", 0, 7_000)])
+    _invoice_for(db, owner, bill, kind="purchase", due_in=4)
+    d = _dashboard(owner)
+    kpis = {k["key"]: k["value"] for k in d["kpis"]}
+    assert kpis["ar_due_week"] == 3_000
+    assert kpis["ap_due_week"] == 7_000
+    assert [(r["name"], r["current"], r["days_31_60"], r["days_60_plus"]) for r in d["ar_aging"]] == [
+        ("Aria", 543_000, 200, 0)]
+    assert [(r["name"], r["current"], r["days_31_60"]) for r in d["ap_aging"]] == [("Unassigned vendor", 7_000, 0)]
+    assert [a["message"] for a in d["alerts"] if a["title"] == "Overdue receivables"] == [
+        "Overdue AR is 200. Follow up collections."]
+    assert not any(a["title"] == "Overdue payables" for a in d["alerts"])
+
+
 def test_whitespace_only_descriptions_and_references_count_as_missing(db, owner):
     rev = sorted(c for c in owner["acc"] if c.startswith("41") and len(c) >= 4)[0]
     _post(db, owner, days_ago=3, lines=[("1110", 1, 0), (rev, 0, 1)], desc=" \t\n", reference="\t ")

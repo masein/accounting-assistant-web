@@ -211,6 +211,8 @@ When the turn carries a "Bank statement imported" context, or the user asks to c
 
 To undo or reverse an entry that is already recorded ("undo the last transaction", "برگردون", "معکوسش کن", "that transfer was wrong, reverse it"), call ``propose_reverse_transaction`` — it mirrors the original's legs server-side, exactly. NEVER build the reversal yourself with ``propose_create_transaction``: hand-authored legs risk repeating the original direction, which DOUBLES the error instead of undoing it. Identify the entry by id/reference when known, else ``last=true``.
 
+A WRONG PERSON, amount or account on an entry already RECORDED (the user confirmed its card: «that was paid by B, not A»): ``replaces`` never changes it — it only withdraws a card still waiting. Call ``propose_reverse_transaction`` for the recorded entry, then propose the corrected entry as a new card WITHOUT ``replaces``. Never re-propose the same entry as if it were a correction: that posts it twice. Say only what the cards do.
+
 # A statement posted by the user's own rules
 
 When the turn carries «[The attached file was imported as a bank statement: statement_id=…]» (or the user names a statement already imported) and says how its rows go — which account money coming in goes to, which account money going out goes to, words like «کارمزد» to a fees account, «به تفکیک تاریخ» / "one voucher per day" — make ONE card with ``propose_post_statement``: never a card per row, never a journal built by hand. First ``search_accounts`` for every account the user names (the bank «بانک دی», «درآمد شهریه», «مخارج مدرسه», «کارمزد بانکی»…); pass the bank as ``bank_account_code`` when the user names one. A named account the chart doesn't have: ask once with ``ask_with_choices`` among the closest accounts (and offer to make a new one), never guess a code. «+» / واریز is money in, «−» / برداشت money out; fees («کارمزد») go by a rule before the out account. The bank side: when the bank the user names differs from the statement's own bank (the file is Parsian's, they said «بانک دی»), ask once with ``ask_with_choices``: the account they named, the statement's bank's own account when the books have one, or a new account for that bank when they have none. A new one is ``new_bank_name`` («بانک پارسیان») instead of ``bank_account_code``: it is made on confirm, never before, and never beside an account the books already have for that bank. Then say in a sentence what the card posts (rows, vouchers, from and to), and what it leaves out.
@@ -275,6 +277,16 @@ If you must refuse on ethical/legal grounds, never give a bare "I can't help wit
 """
 
 
+# The Jalali rules above are for Iranian books (#144): a Persian «این فصل» in a UK company became the Jalali season
+# and «سه‌ماهه اکتبر تا دسامبر ۲۰۲۶» Dey–Esfand. A Gregorian company is told they are not its own.
+_GREGORIAN_BOOKS = ("\n\nThese books keep the Gregorian calendar, whatever language the user writes in: the rules "
+                    "above for an Iranian (Jalali-calendar) company do not apply. A named month (October, «اکتبر», "
+                    "«أكتوبر»), last month («ماه گذشته»), this quarter («این فصل», «این سه‌ماهه», «هذا الربع»: a "
+                    "calendar quarter such as 1 October to 31 December) and this year are Gregorian months, quarters "
+                    "and years, never a Jalali month or season. Today is given in the Gregorian calendar only; don't "
+                    "write Jalali dates.")
+
+
 # Appended to SYSTEM_PROMPT for personal-mode tenants (kind='personal',
 # role='personal'). Every behavioural rule above still applies — same tools,
 # same proposal flow, same refusals; this only reframes WHO you're helping
@@ -306,6 +318,7 @@ The books you manage here belong to ONE PERSON tracking their own daily money �
 * CLOSING A PLACE («کیف پول گل گلی رو حذف کن», «ببندش»، "close the blue wallet"): ``propose_empty_place`` with close=true. A place that holds nothing is just closed. When it still holds money, ask once with ``ask_with_choices`` where that money is now — given to someone (to a spouse or family: the family category as ``rest_account``), moved to another of their places (``back``), or spent — then ONE card that empties it and closes it. Never ``propose_money_place`` with 0 for this.
 * A WRONG DATE on entries already in the books («اون نه تا سفر مال شهریور بود نه این هفته»، "the Airbnb was on 15 August"): find them (``query_ledger`` gives each entry's ``transaction_id``) and call ``propose_change_date`` with each one's real date — one card for all of them. Nothing else about them changes. An entry without a date the user knows: ask once for the day or the month.
 * MOVING ENTRIES TO ANOTHER CATEGORY («این سه تا خرید رو اشتباه زیر «خانواده و هدایا» ثبت کردی، ببرشون زیر «لوازم و تعمیرات خانه»», 'move these to Travel'): ONE correcting card with ``propose_create_transaction``: Dr the new category / Cr the old one, in the entries' own currency, for their total (2 + 3 + 1 = 6.000 OMR), described with what they were. No entry ids, no reversals, no wallet on it — the money already left the wallet; only its category changes. Never answer with a reminder for next time instead.
+* MOVING A DEBT TO ANOTHER PERSON («اون هتل رو بهرام حساب کرد نه بابک», "Sara paid that, not Amir"): never one card on «بدهی به دیگران» / «طلب از دیگران» naming both people — a card there is one person's. ``propose_reverse_transaction`` for the entry under the wrong person (``query_ledger`` gives its ``transaction_id``), then ``propose_create_transaction`` again with the same lines and only the right person on it.
 * THINGS FOR THE HOME — a power adapter, light bulbs, cleaning things, stationery, a key cut, a small repair — go under «لوازم و تعمیرات خانه» (Home supplies & repairs). «خانواده و هدایا» (Family & gifts) is only a gift, or money given to family.
 * "What categories do you have?", «چه دسته‌بندی‌هایی داری؟», «دسته‌بندی‌هام چیان؟» → the categories themselves, by name, spending and income, from YOUR BOOKS AT A GLANCE — every one of them, not what was spent in them.
 * MONEY THE USER ALREADY HAS IN A PLACE («۸۶ ریال توی کیف پولم دارم», «۵۰۰ دلار توی گاوصندوق دارم», «۳ میلیون تو حساب ملت هست», "I have 200 in my bank account") is a STARTING BALANCE: call ``propose_money_place`` with the place as they named it (a wallet, purse, vault, safe or box is ``cash``; a bank account or card is ``bank``), the money's OWN currency and the amount. It makes the place an account of its own the first time and records what is there against Opening net worth. Never ask where the money came from or what to set it against. A place that already has its starting balance is refused: then ask where the extra money came from.
@@ -1172,27 +1185,39 @@ _UNPAID_WORDS = ("unpaid open outstanding owe owes owed owing balance balances "
                  "نشده پرداخت‌نشده باز مانده بدهی بدهکار معوق")
 
 
+def _jalali_months(sent: tuple[str | None, str | None]) -> bool:
+    """The dates run from the first day of a Jalali month to the last day of one (Aban, a season, Dey–Esfand)."""
+    from app.services.calendar_periods import JALALI, month_bounds_of
+    try:
+        first, last = (_date_cls.fromisoformat(d) for d in sent)
+    except (TypeError, ValueError):
+        return False
+    return month_bounds_of(first, JALALI)[0] == first and month_bounds_of(last, JALALI)[1] == last
+
+
 def _asked_period(name: str, tool_input: dict, message: str | None, today: _date_cls, db) -> dict:
-    """list_invoices/get_tax_summary with the dates of the month asked about, when the model sent no dates or
-    exactly the current quarter (Gregorian or Jalali season, start to end): the VAT period it falls back to."""
+    """list_invoices/get_tax_summary with the dates of the month, quarter or months asked about, when the model sent
+    no dates, exactly the current quarter (Gregorian or Jalali season, start to end; the VAT period it falls back
+    to) or, in a Gregorian company, Jalali months, which a Persian question there never means (#144)."""
     if name not in ("list_invoices", "get_tax_summary") or not isinstance(tool_input, dict):
         return tool_input
     from app.services.calendar_periods import (
         GREGORIAN, JALALI, company_calendar, key_bounds, quarter_bounds, quarter_key)
-    from .date_resolver import asked_month, words_of
+    from .date_resolver import asked_month, asked_span, words_of
     words = set(words_of(message))
     if name == "list_invoices" and words & set(words_of(_DUE_WORDS)):
         return tool_input
     cal = company_calendar(db)
     key = asked_month(message, today, cal)
-    if not key:
+    span = key_bounds(key) if key else asked_span(message, today, cal)
+    if not span:
         return tool_input
     sent = _gregorian_dates({k: tool_input.get(k) for k in ("from_date", "to_date")})
     sent = tuple(str(sent[k]) if sent[k] else None for k in ("from_date", "to_date"))
     quarters = {tuple(d.isoformat() for d in quarter_bounds(quarter_key(today, c))) for c in (GREGORIAN, JALALI)}
-    if sent != (None, None) and sent not in quarters:
+    if sent != (None, None) and sent not in quarters and not (cal == GREGORIAN and _jalali_months(sent)):
         return tool_input
-    first, last = key_bounds(key)
+    first, last = span
     out = dict(tool_input, from_date=first.isoformat(), to_date=last.isoformat())
     if name == "list_invoices" and "open_only" not in tool_input and not words & set(words_of(_UNPAID_WORDS)):
         out.update(open_only=False, issued_only=True)                   # paid or not; no drafts, voided, canceled
@@ -1326,7 +1351,7 @@ def turn_language(db, message: str | None, session_id, lang: str) -> str:
 # card gets the refusal once more. A closed period or a future date is final.
 _CORRECTABLE_REFUSALS = {"one_card_per_receipt", "more_back_than_spent", "more_back_than_owed",
                          "toman_not_converted", "unused_seed_account", "place_currency", "stated_currency",
-                         "people_direction", "money_from_person", "own_bank_transfer"}
+                         "people_direction", "money_from_person", "own_bank_transfer", "replaces_posted"}
 
 
 _FIGURE = re.compile(r"[0-9۰-۹]{1,3}(?:[,٬،][0-9۰-۹]{3}){2,}")
@@ -1534,28 +1559,59 @@ def _set_aside_on_never_mind(db: Session, message: str | None, *, user_id: str, 
     return out
 
 
+def _refuse_replacing_posted(db: Session, replaces: str | None, *, user_id: str, session_id: str | None,
+                             tool_name: str) -> None:
+    """A correction of a card the user already confirmed is refused before a card is made (#61): «that was
+    paid by B, not A» drew a second full expense with replaces="previous", nothing pending matched, and both
+    entries stood in the books. ``"previous"`` is the newest card of this kind in this conversation, whatever
+    its status (an older card still waiting is another entry); a token, this user's card in it."""
+    if not replaces or not session_id:
+        return
+    from app.models.ai_accountant import AIProposal
+    q = select(AIProposal).where(AIProposal.user_id == user_id, AIProposal.session_id == session_id)
+    if replaces.strip().lower() == "previous":
+        latest = db.execute(q.where(AIProposal.tool_name == tool_name)
+                            .order_by(AIProposal.created_at.desc()).limit(1)).scalars().first()
+    else:
+        try:
+            token = uuid.UUID(replaces.strip())
+        except ValueError:
+            return
+        latest = db.execute(q.where(AIProposal.confirmation_token == token)).scalars().first()
+    if latest is None or latest.status != "executed":
+        return
+    raise ToolError(
+        f"The card replaces={replaces!r} names ({latest.confirmation_token}) is already confirmed and recorded in "
+        "the books — replaces only withdraws a card still waiting, so this card would post the entry a second "
+        "time. No card was made. If this corrects the recorded entry, call propose_reverse_transaction for it, "
+        "then propose the corrected entry as a new card without replaces; if it is a separate entry, propose it "
+        "again without replaces. Tell the user only what the cards do.",
+        code="replaces_posted")
+
+
 def _withdraw_replaced(db: Session, replaces: str | None, *, user_id: str, session_id: str | None,
                        tool_name: str, new_token: str) -> str | None:
     """Withdraw the card a corrected one replaces: this user's, in this
-    conversation, still pending. ``"previous"`` is the latest of the same kind.
-    The token it withdrew, or None (nothing pending matched: a made-up token
-    is ignored, never someone else's card)."""
+    conversation, still pending. ``"previous"`` is the latest of the same kind,
+    whatever its status: when that one is no longer waiting, an older waiting
+    card is another entry and stays (#61). The token it withdrew, or None
+    (nothing pending matched: a made-up token is ignored, never someone else's card)."""
     if not replaces or not session_id:
         return None
     from app.models.ai_accountant import AIProposal
     q = (select(AIProposal)
-         .where(AIProposal.user_id == user_id, AIProposal.session_id == session_id, AIProposal.status == "pending",
+         .where(AIProposal.user_id == user_id, AIProposal.session_id == session_id,
                 AIProposal.confirmation_token != uuid.UUID(str(new_token))))
     if replaces.strip().lower() == "previous":
         old = db.execute(q.where(AIProposal.tool_name == tool_name)
-                         .order_by(AIProposal.created_at.desc())).scalars().first()
+                         .order_by(AIProposal.created_at.desc()).limit(1)).scalars().first()
     else:
         try:
             token = uuid.UUID(replaces.strip())
         except ValueError:
             return None
         old = db.execute(q.where(AIProposal.confirmation_token == token)).scalars().first()
-    if old is None:
+    if old is None or old.status != "pending":
         return None
     old.status = "cancelled"
     if old.approval_status == "requested":
@@ -1909,6 +1965,8 @@ async def run_chat_turn(
         if system_prompt.startswith(SYSTEM_PROMPT):
             sections = groups | ({"reply"} if reply_to else set()) | ({"attachments"} if (ocr_context or attachment_ids) else set())
             system_prompt = _routing.instructions(SYSTEM_PROMPT, sections) + system_prompt[len(SYSTEM_PROMPT):]
+    if not jalali_books:
+        system_prompt += _GREGORIAN_BOOKS
     # Fold OCR context into the user's turn so the model can reason over the
     # attached document's fields. Persist the augmented text so a session
     # replay still carries the document context.
@@ -2130,6 +2188,9 @@ async def run_chat_turn(
 
             progress.emit("tool", tool=call.name, lang=lang)
             try:
+                if tool.category == "proposal":
+                    _refuse_replacing_posted(db, getattr(args, "replaces", None), user_id=user_id,
+                                             session_id=tool_ctx.chat_session_id, tool_name=call.name)
                 result = await tool.run(tool_ctx, args)
             except ToolError as e:
                 tool_result_messages.append(ChatMessage(

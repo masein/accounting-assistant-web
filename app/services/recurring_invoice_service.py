@@ -92,8 +92,15 @@ def template_lines(t: RecurringInvoice, *, strict: bool = True) -> list:
             it = {**it, "tax_treatment": "standard"}
         try:
             out.append(InvoiceItemCreate(**it))
-        except ValidationError:
+        except ValidationError as e:
             if not strict:
+                if all(err["loc"][:1] == ("quantity",) for err in e.errors()):
+                    # saved before a quantity outside the column's 4 places was
+                    # refused (#183): read with the quantity it was saved with,
+                    # so the list and the forecast total it as before
+                    out.append(InvoiceItemCreate(**{**it, "quantity": 1}).model_copy(
+                        update={"quantity": float(it["quantity"])}))
+                    continue
                 raise
             raise HTTPException(status_code=422,
                                 detail="A line of this recurring invoice is no longer valid; edit its lines.")

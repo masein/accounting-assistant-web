@@ -17,7 +17,7 @@ the old line-by-line fold as a reference and checks both agree on random books:
 * vendors are the journal's payee/supplier links ("Unassigned vendor" when an
   expense journal has none), clients its client links ("Unassigned client");
   a party linked twice counts twice, as before;
-* aging adds a journal's receivable (current-liability) increase to its
+* aging adds a journal's receivable (vendor-payable) increase to its
   clients' (vendors') age bucket and takes a decrease from the oldest bucket
   first, journals in date order.
 
@@ -112,13 +112,17 @@ def fold_dashboard(
     month_of: Callable[[date], str],
     today: date,
     before: tuple | None = None,
+    is_payable: Callable[[str], bool] | None = None,
 ) -> DashboardFolds:
     """``live`` is the dashboard's window filter on Transaction; ``dr_col`` /
     ``cr_col`` the line columns it sums (own currency or base value).
     ``before``: the journals before the window (same currency, not undone).
     What they leave owed starts each party's aging in its oldest bucket and
     counts in the liabilities: the aging and the liabilities used to be the
-    window's movements, so a receivable over a year old vanished from them."""
+    window's movements, so a receivable over a year old vanished from them.
+    ``is_payable``: the accounts the AP aging ages (what is owed to vendors);
+    every current liability when not given. The liabilities total still
+    counts every current liability (VAT, dividends, accruals)."""
     out = DashboardFolds()
     # Every query below reaches lines, links and files through a journal in
     # ``live``, which leaves out undone journals itself; the global filter's
@@ -129,7 +133,8 @@ def fold_dashboard(
     def run(stmt):
         return db.execute(stmt, execution_options={"include_deleted": True})
 
-    rev_ids, exp_ids, recv_ids, liab_ids = [], [], [], []
+    is_payable = is_payable or is_current_liability
+    rev_ids, exp_ids, recv_ids, liab_ids, pay_ids = [], [], [], [], []
     for aid, code in db.execute(select(Account.id, Account.code)):
         kind = classify_account_code(code)
         if kind == REVENUE:
@@ -140,6 +145,8 @@ def fold_dashboard(
             recv_ids.append(aid)
         if is_current_liability(code):
             liab_ids.append(aid)
+        if is_payable(code):
+            pay_ids.append(aid)
 
     TL = TransactionLine
     dr = func.coalesce(dr_col, 0)
@@ -152,6 +159,7 @@ def fold_dashboard(
             func.sum(case((is_exp, dr - cr), else_=0)).label("exp"),
             func.sum(case((TL.account_id.in_(recv_ids), dr - cr), else_=0)).label("recv"),
             func.sum(case((TL.account_id.in_(liab_ids), cr - dr), else_=0)).label("liab"),
+            func.sum(case((TL.account_id.in_(pay_ids), cr - dr), else_=0)).label("pay"),
             func.count().label("n_lines"),
             func.sum(case((_blank(TL.line_description), 1), else_=0)).label("n_blank"),
             func.max(case((and_(is_exp, dr - cr > 0), 1), else_=0)).label("has_exp"),
@@ -276,7 +284,8 @@ def fold_dashboard(
         pre = (
             select(TL.transaction_id.label("tid"),
                    func.sum(case((TL.account_id.in_(recv_ids), dr - cr), else_=0)).label("recv"),
-                   func.sum(case((TL.account_id.in_(liab_ids), cr - dr), else_=0)).label("liab"))
+                   func.sum(case((TL.account_id.in_(liab_ids), cr - dr), else_=0)).label("liab"),
+                   func.sum(case((TL.account_id.in_(pay_ids), cr - dr), else_=0)).label("pay"))
             .join(Transaction, TL.transaction_id == Transaction.id)
             .where(*before)
             .group_by(TL.transaction_id)
@@ -285,30 +294,30 @@ def fold_dashboard(
         old_ar: dict[str, int] = defaultdict(int)
         old_ap: dict[str, int] = defaultdict(int)
         seen: dict = {}
-        for tid, recv, liab, link_role, link_name, has_link in run(
-            select(pre.c.tid, pre.c.recv, pre.c.liab, TransactionEntity.role, Entity.name,
+        for tid, recv, liab, pay, link_role, link_name, has_link in run(
+            select(pre.c.tid, pre.c.recv, pre.c.liab, pre.c.pay, TransactionEntity.role, Entity.name,
                    TransactionEntity.id.is_not(None))
             .select_from(pre)
             .outerjoin(TransactionEntity, TransactionEntity.transaction_id == pre.c.tid)
             .outerjoin(Entity, TransactionEntity.entity_id == Entity.id)
-            .where(or_(pre.c.recv != 0, pre.c.liab != 0))
+            .where(or_(pre.c.recv != 0, pre.c.liab != 0, pre.c.pay != 0))
         ):
             j = seen.get(tid)
             if j is None:
-                j = seen[tid] = [plain(recv or 0), plain(liab or 0), [], []]
+                j = seen[tid] = [plain(recv or 0), plain(liab or 0), plain(pay or 0), [], []]
             if has_link:
                 r = (link_role or "").lower()
                 n = link_name if link_name is not None else UNKNOWN_PARTY
                 if r == "client":
-                    j[2].append(n)
-                elif r in VENDOR_ROLES:
                     j[3].append(n)
-        for recv, liab, clients, vendors in seen.values():
+                elif r in VENDOR_ROLES:
+                    j[4].append(n)
+        for recv, liab, pay, clients, vendors in seen.values():
             out.tax_and_liability_payable += liab
             for c in clients or [UNASSIGNED_CLIENT]:
                 old_ar[c] += recv
             for v in vendors or [UNASSIGNED_VENDOR]:
-                old_ap[v] += liab
+                old_ap[v] += pay
         for c, owed in old_ar.items():
             if owed > 0:
                 out.ar_buckets[c]["days_60_plus"] += owed
@@ -318,13 +327,13 @@ def fold_dashboard(
 
     # Aging: journals that move a receivable or a current liability, in date
     # order, with their links (one row per link, one with NULLs if none).
-    moves = or_(per_txn.c.recv != 0, per_txn.c.liab != 0)
+    moves = or_(per_txn.c.recv != 0, per_txn.c.pay != 0)
     # Rows come grouped by journal (the id is the last sort key), so a new id
     # starts a new journal — no dict of UUIDs to hash.
     journals: list = []
     prev = None
-    for tid, day, recv, liab, link_role, link_name, has_link in run(
-        select(Transaction.id, Transaction.date, per_txn.c.recv, per_txn.c.liab,
+    for tid, day, recv, pay, link_role, link_name, has_link in run(
+        select(Transaction.id, Transaction.date, per_txn.c.recv, per_txn.c.pay,
                TransactionEntity.role, Entity.name, TransactionEntity.id.is_not(None))
         .select_from(Transaction)
         .join(per_txn, per_txn.c.tid == Transaction.id)
@@ -335,7 +344,7 @@ def fold_dashboard(
     ):
         if tid != prev:
             prev = tid
-            j = (day, plain(recv or 0), plain(liab or 0), [], [])
+            j = (day, plain(recv or 0), plain(pay or 0), [], [])
             journals.append(j)
         if has_link:
             r = (link_role or "").lower()
@@ -345,7 +354,7 @@ def fold_dashboard(
             elif r in VENDOR_ROLES:
                 j[4].append(n)
 
-    for day, recv, liab, clients, vendors in journals:
+    for day, recv, pay, clients, vendors in journals:
         clients = clients or [UNASSIGNED_CLIENT]
         vendors = vendors or [UNASSIGNED_VENDOR]
         age_days = max(0, (today - day).days)
@@ -359,13 +368,13 @@ def fold_dashboard(
         elif recv < 0:
             for c in clients:
                 _apply_reduction(out.ar_buckets[c], -recv)
-        if liab > 0:
+        if pay > 0:
             for v in vendors:
-                out.ap_buckets[v][bucket] += liab
+                out.ap_buckets[v][bucket] += pay
             if due_this_week:
-                out.payable_due_this_week += liab
-        elif liab < 0:
+                out.payable_due_this_week += pay
+        elif pay < 0:
             for v in vendors:
-                _apply_reduction(out.ap_buckets[v], -liab)
+                _apply_reduction(out.ap_buckets[v], -pay)
 
     return out

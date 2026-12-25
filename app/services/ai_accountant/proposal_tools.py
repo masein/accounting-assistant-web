@@ -308,6 +308,40 @@ def _guard_people_direction(ctx: ToolContext, args) -> None:
                 f"{grouped(owes_you + ln.debit)} {ccy}.", code="people_direction")
 
 
+def _guard_one_person_per_card(ctx: ToolContext, args) -> None:
+    """In a person's books, a card on «بدهی به دیگران» / «طلب از دیگران» names one person: each person's balance
+    takes an entry as the first person it names. A debt posted under the wrong person was «moved» with Dr 2130 /
+    Cr 2130 naming both people; its two lines cancelled for the first and the second got nothing, while the user was
+    told it moved (chat review 2026-11-30, #60)."""
+    if getattr(ctx, "mode", "default") != "personal":
+        return
+    from app.services.ai_accountant.entity_create import normalize_match_name
+    from app.services.ai_accountant.personal_tools import owed_between_people
+    if not any(owed_between_people(ln.account_code) for ln in args.lines):
+        return
+    from app.models.entity import Entity
+    names = []
+    for link in args.entity_links or []:
+        try:
+            ent = ctx.db.get(Entity, uuid.UUID(str(link.entity_id)))
+        except (ValueError, TypeError):
+            ent = None
+        if ent is not None and ent.type != "bank":
+            names.append(ent.name)
+    names += [e.name for e in (args.new_entities or []) if getattr(e, "type", None) != "bank"]
+    people = {normalize_match_name(n): n for n in names}
+    if len(people) < 2:
+        return
+    who = " and ".join(sorted(people.values()))
+    raise ToolError(
+        f"This card names {who}, but each card on «بدهی به دیگران» (2130) or «طلب از دیگران» (1150) counts for one "
+        f"person only: the whole entry would go to one of them, and a move between two people would move nothing. "
+        f"One card per person. To move a debt posted under the wrong person: propose_reverse_transaction for that "
+        f"entry (query_ledger gives its transaction_id), then propose_create_transaction again with the same lines "
+        f"and only the right person on it.",
+        code="one_person_per_card")
+
+
 def _between_you_and(ctx: ToolContext, args) -> dict | None:
     """In a person's books, for a card on «بدهی به دیگران» / «طلب از دیگران»: the person, what is owed now and
     once this card is posted, in the card's currency, worked out here."""
@@ -997,6 +1031,7 @@ class ProposeCreateTransaction(BaseTool):
         # the source (OCR'd document total / numbers in the user's message, or
         # the bank statement row the card settles — checked below).
         total = sum(ln.debit for ln in args.lines)
+        _guard_one_person_per_card(ctx, args)
         if not args.bank_statement_row_id:
             _guard_amount(ctx, total)
             _guard_toman(ctx, total)

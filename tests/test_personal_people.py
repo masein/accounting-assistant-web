@@ -286,3 +286,43 @@ def test_ag4_who_do_i_owe_and_who_owes_me_person_by_person(person, scripted, db)
     one = ask("به Sara چقدر بدهکارم؟")                                                  # the one named, alone
     assert "Sara" in one and "Amir" not in one, one
     assert ask("how much do I owe Amir?") == "MODEL"                                   # not a quick question: the model
+
+
+def test_a_debt_moved_to_another_person_is_refused_and_reverse_and_repost_moves_it(person, scripted, db):
+    """#60 (chat review 2026-11-30): a debt posted under the wrong person was «moved» with Dr 2130 / Cr 2130 naming
+    both people. A person's balance takes each entry as one person's, so the card's two lines cancelled for the first
+    and the second got nothing, while the user was told it moved. The card is refused with what works instead: reverse
+    the entry and post it again under the right person."""
+    cid = person["cid"]
+    for who, amount in (("Babak", "912.40"), ("Bahram", "2310.55")):
+        body, phone = _say(person, scripted, f"{who} paid {amount} dollars for the trip",
+                           _card(f"Trip — paid by {who}", "6185", "2130", amount, new={"name": who, "type": "supplier"}))
+        _confirm(person, phone, next(b for b in body["blocks"] if b["type"] == "proposal")["token"])
+    from app.db.tenant import use_company
+    from app.models.entity import Entity, TransactionEntity
+    with use_company(cid):
+        db.expire_all()
+        ids = {e.name: str(e.id) for e in db.execute(select(Entity)).scalars()}
+        babaks = db.execute(select(TransactionEntity.transaction_id).where(
+            TransactionEntity.entity_id == uuid.UUID(ids["Babak"]))).scalars().all()
+    name, fix = _card("Trip paid by Bahram, not Babak", "2130", "2130", "912.40")
+    fix["entity_links"] = [{"entity_id": ids["Babak"], "role": "payee"}, {"entity_id": ids["Bahram"], "role": "payee"}]
+    body, phone = _say(person, scripted, "the trip was paid by Bahram not Babak, fix it", (name, fix))
+    assert not [b for b in body["blocks"] if b["type"] == "proposal"]
+    from app.services.ai_accountant.base import ToolContext, ToolError
+    from app.services.ai_accountant.proposal_tools import ProposeCreateTransaction, ProposeCreateTransactionInput
+    with use_company(cid), pytest.raises(ToolError) as refused:
+        asyncio.run(ProposeCreateTransaction().run(
+            ToolContext(db=db, user_id="u", username="me", mode="personal", user_message="fix it"),
+            ProposeCreateTransactionInput(**fix)))
+    assert refused.value.code == "one_person_per_card"
+    assert "propose_reverse_transaction" in str(refused.value)
+    # what it says works: the entry reversed, and posted again under Bahram
+    body, phone = _say(person, scripted, "reverse it", ("propose_reverse_transaction",
+                                                         {"transaction_id": str(babaks[0])}))
+    _confirm(person, phone, next(b for b in body["blocks"] if b["type"] == "proposal")["token"])
+    again, card = _card("Trip — paid by Bahram", "6185", "2130", "912.40")
+    card["entity_links"] = [{"entity_id": ids["Bahram"], "role": "payee"}]
+    body, phone = _say(person, scripted, "post it under Bahram", (again, card))
+    _confirm(person, phone, next(b for b in body["blocks"] if b["type"] == "proposal")["token"])
+    assert {p["person"]: p["you_owe"] for p in _balances(db, cid)["people"]} == {"Bahram": {"USD": Decimal("3222.95")}}

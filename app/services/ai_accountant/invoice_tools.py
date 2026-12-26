@@ -22,6 +22,7 @@ from .base import BaseTool, ToolContext, ToolError, Replaceable
 from .time_tools import _find_entity, _register
 from app.services.locale_service import book_today
 from app.core.money import Money, plain, round_amount, to_decimal, grouped
+from app.schemas.invoice import Quantity
 
 
 def _totals(ctx: ToolContext, inv: Invoice) -> tuple[int, int, int, int]:
@@ -224,7 +225,8 @@ def _payment_lines(ctx: ToolContext, inv: Invoice, amount: int, balance: int, ba
 
 class InvoiceLineIn(BaseModel):
     description: str = Field(..., min_length=1)
-    quantity: float = Field(1, gt=0)
+    # as the invoice line takes it (#183): 4 places, so the card's total is the one booked
+    quantity: Quantity = 1
     unit_price: Money = Field(..., ge=0, description="Pence included: £19.99 is 19.99 (never ×100).")
     tax_rate: float = Field(0, ge=0, le=100)
 
@@ -274,6 +276,11 @@ class ProposeCreateInvoice(BaseTool):
         # as the invoice will: each line to the currency's places, then its VAT (app.api.invoices)
         from app.api.invoices import _line_tax
         totals = [round_amount(to_decimal(repr(float(l["quantity"]))) * to_decimal(l["unit_price"]), currency) for l in lines]
+        for n, (t, l) in enumerate(zip(totals, lines), start=1):
+            if t == 0 and plain(l["unit_price"]) > 0:
+                # Confirm would refuse it (#183)
+                raise ToolError(f"Line {n} ({l['description']}): quantity × unit price rounds to 0. "
+                                "Enter a larger quantity or price.", code="line_rounds_to_zero")
         subtotal = sum(totals)
         tax = sum(_line_tax(t, l["tax_rate"], True, currency) for t, l in zip(totals, lines))
         if (currency or "").upper() == "IRR":

@@ -410,21 +410,29 @@ def _build_invoice_items(
         from app.services.locale_service import get_reporting_locale
         juris = LOCALE_JURISDICTION.get(get_reporting_locale(db))
         valid_rates = rates_in_force(db, juris, on_date) if juris else None
-    for raw in payload_items or []:
+    for n, raw in enumerate(payload_items or [], start=1):
         qty = float(raw.quantity or 0)
         if qty <= 0:
             continue
         unit_price = plain(raw.unit_price or 0)
+        if cur is None:
+            exact = to_decimal(repr(qty)) * to_decimal(unit_price)   # whole units, half-up (#24)
+            worked_out = max(0, int(exact.quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+        else:
+            # to the currency's places, half-up: 3 × £19.99 is £59.97, 1 × 2.5 rials is 3 (#24)
+            worked_out = max(0, round_amount(to_decimal(repr(qty)) * to_decimal(unit_price), cur))
+        if check_tax and worked_out == 0 and unit_price > 0:
+            # 0.0001 × 1000 rials was issued as a zero-value invoice (#183),
+            # with or without a line total sent alongside
+            raise HTTPException(status_code=422, detail=(
+                f"Line {n} ({raw.product_name.strip()}): quantity × unit price rounds to 0. "
+                "Enter a larger quantity or price."))
         if raw.line_total is not None:
             if cur:
                 assert_amount_places(cur, [raw.line_total])
             line_total = max(0, plain(raw.line_total))
-        elif cur is None:
-            exact = to_decimal(repr(qty)) * to_decimal(unit_price)   # whole units, half-up (#24)
-            line_total = max(0, int(exact.quantize(Decimal(1), rounding=ROUND_HALF_UP)))
         else:
-            # to the currency's places, half-up: 3 × £19.99 is £59.97, 1 × 2.5 rials is 3 (#24)
-            line_total = max(0, round_amount(to_decimal(repr(qty)) * to_decimal(unit_price), cur))
+            line_total = worked_out
 
         treatment = (getattr(raw, "tax_treatment", "standard") or "standard").strip().lower()
         if treatment not in TREATMENTS:
@@ -800,6 +808,11 @@ def create_invoice(payload: InvoiceCreate, db: Session = Depends(get_db)) -> Inv
     except DataError as e:
         db.rollback()
         raise HTTPException(status_code=400, detail="Invoice amount is too large for current database schema.") from e
+    except Exception:
+        # the invoice is already flushed when a line is refused (#183); a caller
+        # that keeps its session (the AI assistant's confirm) must not keep it
+        db.rollback()
+        raise
     db.refresh(row)
     return _to_read(row)
 

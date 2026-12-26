@@ -58,6 +58,11 @@ _TWO_QUESTIONS = re.compile(
     r"\sو\s*(چقدر|چند|کی|چی|چه|کجا|کدوم|کدام)|\band (how|what|who|where|which)\b"
     r"|\by (cu[aá]nto|qu[eé]|qui[eé]n|d[oó]nde)\b|\sو\s?(كم|ماذا|من|أين)", re.IGNORECASE)
 
+# A tax question is the VAT tools' (the model's): "What is my VAT payable this quarter?" was answered with the open
+# supplier bills, «VAT payable» read as «payables» (issue #64). The tax authorities too: HMRC (UK), FTA (UAE),
+# OTA (Oman), Hacienda (Spain); "Tax Authority" is caught by "tax".
+_TAX = re.compile(r"\b(vat|tax(es)?|iva|impuestos?|hmrc|fta|ota|hacienda)\b|مالیات|ارزش[‌ ]?افزوده|ضريب|ضرائب", re.IGNORECASE)
+
 # Payables before receivables: «به کی بدهکاریم؟» (who do we owe) contains «کی بدهکار».
 _INTENTS: list[tuple[str, re.Pattern]] = [
     ("categories", re.compile(
@@ -136,6 +141,8 @@ def match(message: str) -> str | None:
     text = (message or "").strip()
     if not text or len(text) > MAX_LENGTH or _DIGITS.search(text) or _ACTIONS.search(text) or _TWO_QUESTIONS.search(text):
         return None
+    if _TAX.search(text):
+        return None                                   # the VAT tools are the model's (issue #64)
     if _FORECAST.search(text):
         return None if _WHAT_IF.search(text) else "forecast"
     if _FUTURE.search(text):

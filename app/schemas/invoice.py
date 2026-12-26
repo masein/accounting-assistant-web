@@ -1,20 +1,39 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from datetime import date as _date  # alias: fields literally named `date` shadow the type
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 from app.core.money import Money
+
+
+_QUANTITY_MAX = Decimal("99999999999999.9999")
+
+
+def _four_places(v: float) -> float:
+    # to the column's 4 places, half-up, before the line total is worked out:
+    # 0.00015 was billed as 0.00015 but stored as 0.0002 (#183)
+    q = Decimal(repr(v)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    if q > _QUANTITY_MAX:      # 1e14 passes the float bound below, which is 1e14 itself
+        raise ValueError(f"Quantity must be at most {_QUANTITY_MAX}.")
+    return float(q)
+
+
+# A line's quantity as invoice_items.quantity, Numeric(18, 4), can hold it: a
+# smaller one was stored as 0 and the invoice could no longer be read back; a
+# larger one is refused here, not left to the database (#183). The AI assistant's draft uses it too.
+Quantity = Annotated[float, Field(ge=0.0001, le=float(_QUANTITY_MAX), allow_inf_nan=False),
+                     AfterValidator(_four_places)]
 
 
 class InvoiceItemBase(BaseModel):
     # no min_length here: the read model must still list a line saved with an
     # empty name before #168; new lines are held to it by InvoiceItemCreate
     product_name: str
-    quantity: float = Field(default=1, gt=0)
+    quantity: Quantity = 1
     unit_price: Money = Field(default=0, ge=0)
     unit_cost: Money | None = Field(default=None, ge=0)
     line_total: Money | None = Field(default=None, ge=0)
@@ -59,6 +78,8 @@ class InvoiceItemCreate(InvoiceItemBase):
 
 class InvoiceItemRead(InvoiceItemBase):
     id: UUID
+    # a line already stored as 0 (#183) still reads, so the list keeps working
+    quantity: float = Field(default=1, ge=0)
 
     model_config = {"from_attributes": True}
 

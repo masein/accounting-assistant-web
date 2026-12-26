@@ -239,3 +239,32 @@ def test_issue20_spending_in_another_period_goes_to_the_model(message):
 ])
 def test_issue20_this_month_spending_still_answered_from_the_books(message):
     assert match(message) == "spending"
+
+
+# "VAT payable" is a tax question, not open supplier bills: it was answered «2 supplier bills are still open: £3,000
+# to pay.» with no VAT tool called (issue #64). Any tax question goes to the model, which has the VAT tools.
+@pytest.mark.parametrize("message", [
+    "What is my VAT payable this quarter?",
+    "What is my VAT payable for this quarter?",
+    "What is my VAT payable for last month?",
+    "VAT payable?",
+    "how much VAT is due?",
+    "what VAT do we owe?",
+    "VAT receivable",
+    "what tax do I owe?",
+    "tax payable this quarter",
+    "مالیات بر ارزش افزوده چقدر بدهکاریم؟",
+    "¿Cuánto IVA debemos?",
+    "IVA por pagar",
+    "كم ضريبة القيمة المضافة المستحقة علينا؟",
+    "ماذا علينا من الضريبة؟",
+    "ماذا علينا من الضرائب؟",
+    "ماذا علينا للضرائب",
+    "what do we owe HMRC?",
+    "what do we owe the FTA?",
+    "what do we owe the OTA?",
+    "what do we owe the Tax Authority?",
+    "¿Qué debemos a Hacienda?",
+])
+def test_issue64_tax_questions_go_to_the_model(message):
+    assert match(message) is None

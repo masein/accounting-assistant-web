@@ -536,3 +536,53 @@ def test_sql_baseline_matches_the_line_by_line_one(db, two_companies, seed):
         assert want["weeks_of_history"] >= 1
         here = _reference_baseline(db, TODAY, "IRR", "ir")
         assert here["inflow"] > 0 and here["outflow"] > 0                  # not trivially zero
+
+
+def test_tax_and_dividend_accruals_are_not_vendor_payables(db, owner):
+    """#101: the AP aging counted every 21xx liability as owed to a vendor, so a
+    VAT or dividend accrual showed as an 'Unassigned vendor' payable the CFO
+    report and the balance sheet don't have. They stay in the 21xx KPI."""
+    from app.services.cfo_intelligence import trade_balances
+    _post(db, owner, days_ago=5, lines=[("1110", 350_000, 0), ("2130", 0, 350_000)])  # VAT payable
+    _post(db, owner, days_ago=5, lines=[("1110", 100_000, 0), ("2145", 0, 100_000)])  # dividend payable
+    d = _dashboard(owner)
+    assert d["ap_aging"] == []
+    kpis = {k["key"]: k["value"] for k in d["kpis"]}
+    assert kpis["tax_and_liability_payable"] == 450_000
+    # a supplier bill is still a payable, and the total is the CFO report's
+    _post(db, owner, days_ago=5, lines=[("1110", 200_000, 0), ("2110", 0, 200_000)])
+    d = _dashboard(owner)
+    assert [(r["name"], r["current"], r["total"]) for r in d["ap_aging"]] == [("Unassigned vendor", 200_000, 200_000)]
+    with use_company(owner["company"].id):
+        assert sum(r["total"] for r in d["ap_aging"]) == trade_balances(db, "IRR")[1]
+
+
+def test_journals_dated_after_today_are_not_on_the_dashboard(db, owner):
+    """#101: future-dated accruals and sales were aged as 'current' and counted
+    in this month's profit and the liabilities, while cash, the CFO report and
+    the P&L to date leave them out."""
+    rev = sorted(c for c in owner["acc"] if c.startswith("41") and len(c) >= 4)[0]
+    before = {k["key"]: k["value"] for k in _dashboard(owner)["kpis"]}
+    _post(db, owner, days_ago=-1, lines=[("1110", 350_000, 0), ("2110", 0, 350_000)])
+    _post(db, owner, days_ago=-1, lines=[("1110", 100_000, 0), ("2145", 0, 100_000)])
+    _post(db, owner, days_ago=-1, lines=[("1112", 700_000, 0), (rev, 0, 700_000)], entity=owner["aria"])
+    d = _dashboard(owner)
+    assert d["ap_aging"] == [] and d["ar_aging"] == []
+    kpis = {k["key"]: k["value"] for k in d["kpis"]}
+    assert kpis["tax_and_liability_payable"] == 0
+    assert kpis["monthly_net_profit"] == before["monthly_net_profit"]
+
+
+@pytest.mark.parametrize("locale,payable,not_payable", [
+    ("uk", ("2100",), ("2200", "2300", "2400", "2750", "2150")),
+    ("ir", ("2110", "2111"), ("2130", "2140", "2145", "2180", "2120")),
+])
+def test_the_ap_aging_ages_the_cfo_reports_payables_only(db, two_companies, locale, payable, not_payable):
+    """#101: trade creditors (and notes payable) are vendor AP; VAT, tax,
+    accruals, dividends, payroll and customer deposits are not."""
+    from app.api.reports import _trade_payable_predicate
+    company, _acc = two_companies(locale)
+    with use_company(company.id):
+        is_pay = _trade_payable_predicate(db, locale)
+    assert all(is_pay(c) for c in payable)
+    assert not any(is_pay(c) for c in not_payable)

@@ -92,6 +92,23 @@ def _current_liability_predicate(locale: str):
     return lambda c: (class_of(c) or "").startswith("21")  # Iranian current liabilities
 
 
+def _trade_payable_predicate(db: Session, locale: str):
+    """The accounts the AP aging ages: the CFO report's payables
+    (cfo_intelligence.trade_codes: trade creditors and notes payable, the
+    company's own account when it has one) and their sub-accounts — not VAT,
+    dividends, payroll or other accruals, which are no vendor's (#101). By
+    class, as the CFO report sums them, without a chart lookup per category
+    (the dashboard's query budget, test_report_performance)."""
+    from app.services.account_resolver import POSTING_CODES
+    from app.services.chart_codes import class_of
+    from app.services.posting_roles import override_code
+    table = POSTING_CODES.get((locale or "").strip().lower(), POSTING_CODES["default"])
+    # an override is the company's own code; the table's codes are the app's classes already
+    prefixes = tuple(k for cat in ("ap", "notes_payable") if cat in table
+                     if (k := (class_of(own) if (own := override_code(db, cat)) else table[cat])))
+    return lambda c: bool(prefixes) and (class_of(c) or "").startswith(prefixes)
+
+
 @router.get("/ledger-summary", response_model=LedgerSummaryResponse)
 def get_ledger_summary(
     currency: str | None = Query(None, description="Filter by currency (IRR, USD, etc.)"),
@@ -406,7 +423,9 @@ def get_owner_dashboard(
     # query repeats the window filter as a join so the tenant criteria apply.
     # currency=ALL: every currency at its base value (roadmap §4.6).
     base_view = is_base_view(currency)
-    live = (Transaction.date >= cutoff, Transaction.deleted_at.is_(None),
+    # as of today, as cash on hand and the CFO report are: a journal dated
+    # later (an accrual entered ahead) isn't owed, earned or spent yet (#101)
+    live = (Transaction.date >= cutoff, Transaction.date <= today, Transaction.deleted_at.is_(None),
             *(() if base_view else (Transaction.currency == currency,)))
     # what is still owed from before the window: the aging and the liabilities
     # are balances to date, not the year's movements
@@ -417,6 +436,7 @@ def get_owner_dashboard(
     # the journals that move a receivable or a liability come back one by one.
     folds = fold_dashboard(db, live=live, before=before, dr_col=dr_col, cr_col=cr_col,
                            is_receivable=_is_receivable, is_current_liability=_is_current_liab,
+                           is_payable=_trade_payable_predicate(db, locale),
                            month_of=lambda d: month_key(d, cal), today=today)
     monthly_revenue, monthly_expense = folds.monthly_revenue, folds.monthly_expense
     expense_by_category, spend_by_vendor = folds.expense_by_category, folds.spend_by_vendor

@@ -316,6 +316,40 @@ class TestVoidAndChargeback:
         data = accounts_receivable(None, None, uk)
         assert all(i["invoice_id"] != str(inv.id) for i in data["items"])
 
+    def test_void_refused_for_invoice_in_closed_period(self, uk):
+        # Bug #184: void skipped the period lock that create, pay and credit
+        # honour, so a locked period's invoice could still be unwound.
+        inv = create_invoice(InvoiceCreate(
+            number=f"INV-{uuid.uuid4().hex[:6]}", kind="sales", issue_date=date(2026, 3, 2),
+            due_date=date(2026, 4, 1), amount=100, currency="GBP", status="issued",
+        ), uk)
+        set_closed_period(uk, date(2026, 6, 30))
+        uk.commit()
+        txns_before = uk.execute(select(func.count(Transaction.id))).scalar()
+        with pytest.raises(HTTPException) as ei:
+            void_invoice(inv.id, uk)
+        assert ei.value.status_code == 422
+        assert "Period is closed" in ei.value.detail
+        uk.rollback()
+        assert uk.get(Invoice, inv.id).status != "voided"
+        assert uk.execute(select(func.count(Transaction.id))).scalar() == txns_before
+        assert _bal(uk, "1100") == 100
+
+    def test_void_refused_when_a_payment_is_in_closed_period(self, uk):
+        inv = create_invoice(InvoiceCreate(
+            number=f"INV-{uuid.uuid4().hex[:6]}", kind="sales", issue_date=date(2026, 7, 2),
+            due_date=date(2026, 8, 1), amount=100, currency="GBP", status="issued",
+        ), uk)
+        add_payment(inv.id, PaymentCreate(amount=40, date=date(2026, 6, 20)), uk)
+        set_closed_period(uk, date(2026, 6, 30))
+        uk.commit()
+        with pytest.raises(HTTPException) as ei:
+            void_invoice(inv.id, uk)
+        assert ei.value.status_code == 422
+        uk.rollback()
+        assert uk.get(Invoice, inv.id).status != "voided"
+        assert _bal(uk, "1100") == 60
+
 
 # ---------------------------------------------------------------------------
 # 6. Fiscal boundary

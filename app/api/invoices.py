@@ -1435,6 +1435,13 @@ def void_invoice(invoice_id: UUID, db: Session = Depends(get_db)) -> InvoiceRead
     if any(_cheque_for_payment(db, p.id) is not None for p in payments):
         raise HTTPException(status_code=409, detail=(
             "A cheque paid this invoice. Mark it bounced or returned under Installments & cheques first."))
+    # A void unwinds the invoice, its payments and its credit notes: none of
+    # them may sit in a closed period, as create, pay and credit refuse (#184).
+    from app.services.period_service import assert_period_open
+    note_dates = db.execute(select(CreditNote.date).where(
+        CreditNote.invoice_id == inv.id, CreditNote.note_type.in_(("reduction", "credit")))).scalars().all()
+    for on in [inv.issue_date, *(p.date for p in payments), *note_dates]:
+        assert_period_open(db, on)
     for p in payments:
         _reverse_txn(db, p.transaction_id, reference=f"VOID-PAY-{inv.number}",
                      description=bt(db, "void_payment", number=inv.number))

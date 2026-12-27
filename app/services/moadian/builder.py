@@ -25,6 +25,7 @@ from app.core.money import tax_on
 from app.services.tax_service import half_even_vat
 from app.services.moadian.settings import get_settings
 from app.services.moadian.taxid import generate_taxid, valid_memory_id
+from app.utils.digits import ascii_digits
 from app.utils.ir_ids import valid_economic_code, valid_party_national_id
 
 TEHRAN = timezone(timedelta(hours=3, minutes=30))
@@ -136,9 +137,9 @@ def build(db: Session, inv: Invoice, *, serial: int | None = None, shared: Share
                       float(it.tax_rate or 0), bool(it.taxable), it.sstid, it.mu) for it in lines]
     old = half_even_vat(inv)   # a rial invoice issued before issue #2 keeps the VAT it was sent with
     for n, (title, am, fee, line_total, rate, taxable, sstid, mu) in enumerate(lines_src, start=1):
-        sid = (sstid or default_sstid or "").strip()
-        unit = (mu or default_mu or "").strip()
-        if not (sid.isdigit() and len(sid) == 13):
+        sid = ascii_digits((sstid or default_sstid or "").strip())   # the packet carries 0–9 only (#169)
+        unit = ascii_digits((mu or default_mu or "").strip())
+        if not (sid.isascii() and sid.isdigit() and len(sid) == 13):
             b.problems.append(f"Line {n} ({title}): no 13-digit goods/service id (شناسه کالا/خدمت) and no default set.")
         if not unit:
             b.problems.append(f"Line {n} ({title}): no measurement-unit code and no default set.")

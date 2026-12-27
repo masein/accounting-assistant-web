@@ -172,6 +172,39 @@ def test_packet_for_a_b2b_invoice(co, db):
     assert body[1]["sstid"] == "2330000000009" and body[1]["mu"] == "164" and body[1]["vra"] == 0
 
 
+def test_default_goods_id_and_unit_typed_in_persian_digits_reach_the_packet_as_ascii(co, db):
+    """#169: a Persian keyboard sends ۲۷۱۰… / ٢٧١٠…; the settings and the packet must carry 0–9."""
+    import json
+    from app.db.tenant import use_company
+    from app.models.app_setting import AppSetting
+
+    api, cid = co
+    saved = _setup(api, default_sstid="۲۷۱۰۰۰۰۱۳۸۶۲۴", default_mu="١٦٤")
+    assert saved["default_sstid"] == "2710000138624" and saved["default_mu"] == "164"
+    assert api.get("/moadian/settings").json()["default_sstid"] == "2710000138624"
+    for bad in ({"default_sstid": "²710000138624"}, {"default_mu": "١٦x"}):
+        assert api.put("/moadian/settings", json=bad).status_code == 422, bad
+    inv = _invoice(api, _customer(api), items=[
+        {"product_name": "کالا", "quantity": 1, "unit_price": 1_000_000, "tax_rate": 10},
+        {"product_name": "خدمت", "quantity": 1, "unit_price": 1_000, "tax_rate": 10, "mu": "۱۶۲۷"}])
+    pv = api.get(f"/moadian/invoices/{inv['id']}/preview").json()
+    body = pv["packet"]["body"]
+    assert pv["ready"] is True, pv["problems"]
+    assert body[0]["sstid"] == "2710000138624" and body[0]["mu"] == "164"
+    assert body[1]["sstid"] == "2710000138624" and body[1]["mu"] == "1627"
+
+    # a value saved before the fix, still in Persian digits, is normalised when the packet is built
+    with use_company(cid):
+        row = db.execute(select(AppSetting).where(AppSetting.key == "moadian")).scalars().one()
+        conf = json.loads(row.value)
+        conf.update(default_sstid="۲۷۱۰۰۰۰۱۳۸۶۲۴", default_mu="۱۶۴")
+        row.value = json.dumps(conf)
+        db.commit()
+    pv = api.get(f"/moadian/invoices/{inv['id']}/preview").json()
+    assert pv["ready"] is True, pv["problems"]
+    assert pv["packet"]["body"][0]["sstid"] == "2710000138624" and pv["packet"]["body"][0]["mu"] == "164"
+
+
 def test_line_vat_rounds_half_up_like_the_invoice(co):
     api, _cid = co
     _setup(api)

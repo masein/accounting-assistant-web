@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -263,6 +263,11 @@ class LedgerService:
             currency=src.currency,
             fx_rate=src.fx_rate,
             fx_role=src.fx_role,
+            # Posted now, to the microsecond: a void's reversals all fall on one
+            # day and the aging walks a day's journals by created_at; tied at
+            # the database's second they came in random order, and the invoice's
+            # reversal read before its credit note's left a receivable (#126).
+            created_at=datetime.now(timezone.utc),
         )
         self.db.add(rev)
         self.db.flush()
@@ -278,6 +283,16 @@ class LedgerService:
                     line_description=(line.line_description or bt(self.db, "reversal")),
                 )
             )
+        # The reversal concerns the same parties: without their links the owner
+        # dashboard's aging put a voided invoice's reversal on "Unassigned client"
+        # and the customer kept the invoice (#126). A party's own share flips sign.
+        from app.models.entity import TransactionEntity
+        for link in self.db.execute(select(TransactionEntity).where(
+                TransactionEntity.transaction_id == src.id)).scalars().all():
+            self.db.add(TransactionEntity(
+                transaction_id=rev.id, entity_id=link.entity_id, role=link.role,
+                amount=(-link.amount if link.amount is not None else None),
+            ))
         if mark_undo:
             from app.services.audit_service import log_audit_event
             log_audit_event(self.db, action="undo", entity_type="transaction", entity_id=str(transaction_id),

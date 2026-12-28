@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.entity_guard import assert_entity
 from app.core.http_headers import content_disposition
 from app.core.money import Money, plain
 from app.db.session import get_db
@@ -340,6 +341,8 @@ def create_entry(payload: TimeEntryCreate, db: Session = Depends(get_db)) -> dic
         if not proj:
             raise HTTPException(status_code=404, detail="Project not found.")
         client_id = proj.client_id  # a project implies its client
+    else:
+        assert_entity(db, client_id)  # another company's (or an unknown) client → 422, not a stored ref / 500
     # A client is only needed for BILLABLE time. Payroll-only entries (leave,
     # internal work) have no client and are never billable.
     billable = payload.billable
@@ -410,9 +413,10 @@ def update_entry(entry_id: UUID, payload: TimeEntryUpdate, db: Session = Depends
         e.payable = payload.payable
     if payload.project_id is not None:
         proj = db.get(Project, payload.project_id)
-        if proj:
-            e.project_id = payload.project_id
-            e.client_id = proj.client_id
+        if not proj:  # tenant-scoped: another company's project is not found either
+            raise HTTPException(status_code=404, detail="Project not found.")
+        e.project_id = payload.project_id
+        e.client_id = proj.client_id
     db.commit()
     db.refresh(e)
     return _entry_read(e, db)

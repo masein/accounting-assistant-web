@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.models.app_setting import AppSetting
 from app.services.moadian.taxid import normalize_memory_id, valid_memory_id
 from app.core.money import json_dumps
+from app.utils.digits import ascii_digits
 
 KEY = "moadian"
 DEFAULT_DEADLINE_DAYS = 12   # ماده ۲۲ قانون پایانه‌های فروشگاهی و سامانه مؤدیان
@@ -53,13 +54,13 @@ def save_settings(db: Session, **changes) -> dict:
             raise MoadianSettingsError("The memory id (شناسه یکتای حافظه مالیاتی) is 6 letters or digits.")
         cur["memory_id"] = mid
     if changes.get("default_sstid") is not None:
-        v = str(changes["default_sstid"]).strip()
-        if v and not (v.isdigit() and len(v) == 13):
+        v = ascii_digits(str(changes["default_sstid"]).strip())   # typed on a Persian keyboard (#169)
+        if v and not (v.isascii() and v.isdigit() and len(v) == 13):
             raise MoadianSettingsError("The default goods/service id is 13 digits.")
         cur["default_sstid"] = v
     if changes.get("default_mu") is not None:
-        v = str(changes["default_mu"]).strip()
-        if v and not (v.isdigit() and len(v) <= 8):
+        v = ascii_digits(str(changes["default_mu"]).strip())
+        if v and not (v.isascii() and v.isdigit() and len(v) <= 8):
             raise MoadianSettingsError("The measurement-unit code is digits only.")
         cur["default_mu"] = v
     if changes.get("deadline_days") is not None:

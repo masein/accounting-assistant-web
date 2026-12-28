@@ -413,9 +413,17 @@
       return chart;
     }
 
+    // Iranian statement rows and equity components carry both labels: Persian for a
+    // Persian UI, English for every other language — the rule the report's charts
+    // follow, so the table and its legends never disagree (issue #18).
+    function iranLabel(o) {
+      if (!o) return '';
+      return (currentLanguage === 'fa' ? o.label_fa : o.label_en) || o.label_fa || o.label_en || o.key || '';
+    }
+
     // Render Iranian-standard statements (ordered `rows` with subtotal/total/header
     // row_type markers, indent_level, and negative-presentation flag). Produces a
-    // compact RTL table with Persian headers مطابق PDF استاندارد ایران.
+    // compact table in the layout of the Iranian standard PDF, in the UI's language.
     function renderIranStatementTable(report) {
       const rows = Array.isArray(report.rows) ? report.rows : [];
       // Income Statement uses `period`/`comparative_period` (from-to windows);
@@ -448,7 +456,7 @@
         const weight = (isSubtotal || isTotal) ? 'font-weight:700;' : '';
         const bg = isHeader ? 'background:#f3f4f6;' : (isTotal ? 'background:#eef4ff;' : (isSubtotal ? 'background:#fafafa;' : ''));
         const color = isHeader ? 'color:#334155;' : '';
-        const labelCell = `<td style="${baseStyle} ${weight} ${bg} ${color} text-align:right; padding-right:${8 + indent}px;" dir="rtl">${escapeHtml(r.label_fa || '')}</td>`;
+        const labelCell = `<td style="${baseStyle} ${weight} ${bg} ${color} text-align:start; padding-inline-start:${8 + indent}px;">${escapeHtml(iranLabel(r))}</td>`;
         if (isHeader) {
           const blanks = hasBeginning ? 4 : 3;
           return `<tr>${labelCell}${`<td style="${baseStyle} ${bg}"></td>`.repeat(blanks)}</tr>`;
@@ -465,21 +473,20 @@
       }).join('');
 
       const titleMap = {
-        iran_income_statement: 'صورت سود و زیان',
-        iran_balance_sheet: 'صورت وضعیت مالی',
-        iran_changes_in_equity: 'صورت تغییرات در حقوق مالکانه',
-        iran_comprehensive_income: 'صورت سود و زیان جامع',
-        iran_cash_flow: 'صورت جریان‌های نقدی',
+        iran_income_statement: t('iranStmtTitleIncome'),
+        iran_balance_sheet: t('iranStmtTitleBalanceSheet'),
+        iran_changes_in_equity: t('iranStmtTitleChangesInEquity'),
+        iran_comprehensive_income: t('iranStmtTitleComprehensiveIncome'),
+        iran_cash_flow: t('iranStmtTitleCashFlow'),
       };
-      const title = titleMap[report.report_type] || 'گزارش';
+      const title = titleMap[report.report_type] || t('reportWord');
       const isBalanceSheet = report.report_type === 'iran_balance_sheet';
-      const datePrefix = isBalanceSheet ? 'به تاریخ' : 'دوره منتهی به';
-      const curHeader = periodDate ? `${datePrefix} ${escapeHtml(formatDisplayDate(periodDate))}` : '';
-      const priorHeader = priorDate ? `${isBalanceSheet ? 'تجدید ارائه شده به تاریخ' : 'دوره منتهی به'} ${escapeHtml(formatDisplayDate(priorDate))}` : '';
-      const beginningHeader = hasBeginning ? `تجدید ارائه شده به تاریخ ${escapeHtml(formatDisplayDate(beginningDate))}` : '';
+      const curHeader = periodDate ? escapeHtml(tf(isBalanceSheet ? 'iranStmtAsAt' : 'iranStmtPeriodEnded', { date: formatDisplayDate(periodDate) })) : '';
+      const priorHeader = priorDate ? escapeHtml(tf(isBalanceSheet ? 'iranStmtRestatedAsAt' : 'iranStmtPeriodEnded', { date: formatDisplayDate(priorDate) })) : '';
+      const beginningHeader = hasBeginning ? escapeHtml(tf('iranStmtRestatedAsAt', { date: formatDisplayDate(beginningDate) })) : '';
 
       return `
-        <div dir="rtl" style="font-family: Tahoma, 'IRANSans', Arial, sans-serif;">
+        <div style="font-family: Tahoma, 'IRANSans', Arial, sans-serif;">
           <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:0.4rem;">
             <h3 style="margin:0;">${escapeHtml(title)}</h3>
             <span style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(iranAmountsNote())}</span>
@@ -488,11 +495,11 @@
             <table class="mini-table" style="width:100%; border-collapse:collapse;">
               <thead>
                 <tr style="background:#f1f5f9;">
-                  <th scope="col" style="padding:8px; text-align:right;" dir="rtl">شرح</th>
+                  <th scope="col" style="padding:8px; text-align:start;">${escapeHtml(t('iranStmtDescription'))}</th>
                   <th scope="col" style="padding:8px; text-align:center; min-width:140px;">${curHeader || '-'}</th>
                   <th scope="col" style="padding:8px; text-align:center; min-width:140px;">${priorHeader || '-'}</th>
                   ${hasBeginning ? `<th scope="col" style="padding:8px; text-align:center; min-width:140px;">${beginningHeader}</th>` : ''}
-                  <th scope="col" style="padding:8px; text-align:center; min-width:90px;">درصد تغییر</th>
+                  <th scope="col" style="padding:8px; text-align:center; min-width:90px;">${escapeHtml(t('iranStmtChangePct'))}</th>
                 </tr>
               </thead>
               <tbody>${bodyRows}</tbody>
@@ -527,9 +534,9 @@
 
       const header = `
         <tr style="background:#f1f5f9;">
-          <th scope="col" style="padding:8px; text-align:right; min-width:240px;" dir="rtl">شرح</th>
-          ${components.map(c => `<th scope="col" style="padding:8px; text-align:center; font-size:0.82rem; min-width:90px;" dir="rtl">${escapeHtml(c.label_fa || c.key)}</th>`).join('')}
-          <th scope="col" style="padding:8px; text-align:center; min-width:100px; background:#e8f0fe;" dir="rtl">جمع کل</th>
+          <th scope="col" style="padding:8px; text-align:start; min-width:240px;">${escapeHtml(t('iranStmtDescription'))}</th>
+          ${components.map(c => `<th scope="col" style="padding:8px; text-align:center; font-size:0.82rem; min-width:90px;">${escapeHtml(iranLabel(c))}</th>`).join('')}
+          <th scope="col" style="padding:8px; text-align:center; min-width:100px; background:#e8f0fe;">${escapeHtml(t('iranStmtTotal'))}</th>
         </tr>
       `;
       const body = rows.map(r => {
@@ -540,7 +547,7 @@
         const weight = (isSubtotal || isTotal) ? 'font-weight:700;' : '';
         const bg = isHeader ? 'background:#f3f4f6;' : (isTotal ? 'background:#eef4ff;' : (isSubtotal ? 'background:#fafafa;' : ''));
         const cellsByComponent = Object.fromEntries((r.cells || []).map(c => [c.component, c.amount]));
-        const labelCell = `<td style="${baseStyle} ${weight} ${bg} text-align:right;" dir="rtl">${escapeHtml(_localizeDatesInLabel(r.label_fa || ''))}</td>`;
+        const labelCell = `<td style="${baseStyle} ${weight} ${bg} text-align:start;">${escapeHtml(_localizeDatesInLabel(iranLabel(r)))}</td>`;
         const valueCells = components.map(c => {
           const v = cellsByComponent[c.key];
           return `<td style="${baseStyle} ${weight} ${bg} text-align:center;">${escapeHtml(fmtParens(v))}</td>`;
@@ -550,11 +557,11 @@
       }).join('');
 
       return `
-        <div dir="rtl" style="font-family: Tahoma, 'IRANSans', Arial, sans-serif;">
+        <div style="font-family: Tahoma, 'IRANSans', Arial, sans-serif;">
           <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:0.4rem;">
-            <h3 style="margin:0;">صورت تغییرات در حقوق مالکانه</h3>
+            <h3 style="margin:0;">${escapeHtml(t('iranStmtTitleChangesInEquity'))}</h3>
             <span style="font-size:0.82rem; color:var(--text-muted);">
-              ${periodFrom ? `از ${escapeHtml(periodFrom)} تا ${escapeHtml(periodTo)}، ` : ''}${escapeHtml(iranAmountsNote())}
+              ${escapeHtml(periodFrom ? tf('iranStmtPeriodAndNote', { from: periodFrom, to: periodTo, note: iranAmountsNote() }) : iranAmountsNote())}
             </span>
           </div>
           <div class="report-preview-wrap" style="overflow-x:auto;">

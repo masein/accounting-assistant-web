@@ -222,12 +222,27 @@
       if (delBtn) deleteEntity(delBtn);
     });
 
+    // A VAT-registered UK company with no business address saved: every VAT invoice it
+    // issues lacks the supplier address, whichever route issued it (#128).
+    async function renderUkAddressWarning() {
+      const box = document.getElementById('inv-uk-address-warning');
+      if (!box) return;
+      let missing = false;
+      try {
+        const res = await fetch(API + '/tax/uk/settings');
+        missing = res.ok && !!(await res.json()).missing_business_address;
+      } catch (_) { missing = false; }
+      box.textContent = missing ? t('invUkNoAddressWarning') : '';
+      box.hidden = !missing;
+    }
+
     // ═══════ Invoices list ═══════
     let _invoicesCache = [];
     async function loadInvoices(highlightId) {
       if (!onPage('invoices')) return;    // reloads when it opens (loadPageData)
       if (typeof highlightId !== 'string' && typeof highlightId !== 'number') highlightId = null;
       loadTaxRates();
+      renderUkAddressWarning();
       try {
         const res = await fetch(API + '/invoices');
         const list = await res.json();
@@ -906,7 +921,25 @@
         `<td><select class="il-treat">${invTreatmentOptions(p.tax_treatment || 'standard')}</select></td>` +
         `<td class="il-total" style="text-align:end; white-space:nowrap;">—</td>` +
         `<td><button type="button" class="il-del" aria-label="${escapeHtml(t('ibRemoveLine'))}" style="border:none;background:transparent;cursor:pointer;color:var(--danger);font-size:1.1rem;">×</button></td>`;
+      // a new line is standard-rated at the country's standard code, not "Manual rate" 0% (#122)
+      if (p.tax_code == null && p.tax_rate == null) tr.dataset.stdCode = '1';
       body.appendChild(tr);
+      invRecompute();
+      invApplyStandardCode(tr);
+    }
+
+    async function invApplyStandardCode(tr) {
+      const sel = tr && tr.querySelector('.il-code');
+      const std = ownJurisdiction() + '_VAT_STANDARD';
+      const treat = tr && tr.querySelector('.il-treat');
+      // only while the line is still standard-rated: an Exempt/Zero-rated line keeps no code
+      if (!sel || tr.dataset.stdCode !== '1' || sel.value || !ownJurisdiction()
+          || (treat && treat.value !== 'standard')
+          || ![...sel.options].some(o => o.value === std)) return;
+      sel.value = std;
+      tr.dataset.autoCode = '1';                   // set for the user, not by them
+      const rate = await invEffectiveRate(std, document.getElementById('inv-issue').value);
+      if (rate != null && sel.value === std) tr.querySelector('.il-rate').value = rate;
       invRecompute();
     }
 
@@ -1075,10 +1108,21 @@
     document.getElementById('inv-items-body').addEventListener('change', async (e) => {
       if (e.target.classList.contains('il-code')) {
         const row = e.target.closest('tr');
+        delete row.dataset.stdCode;                // the user's choice, Manual rate included
+        delete row.dataset.autoCode;
         const rate = await invEffectiveRate(e.target.value, document.getElementById('inv-issue').value);
         if (rate != null) row.querySelector('.il-rate').value = rate;
         invRecompute();
       }
+    });
+    // A rate typed over the standard code set for the user is the rate they mean:
+    // the code would bill its own rate (#93), so it goes back to Manual rate (#122).
+    document.getElementById('inv-items-body').addEventListener('input', (e) => {
+      const row = e.target.classList.contains('il-rate') && e.target.closest('tr');
+      if (!row || row.dataset.autoCode !== '1') return;
+      delete row.dataset.autoCode;
+      delete row.dataset.stdCode;
+      row.querySelector('.il-code').value = '';
     });
     document.getElementById('inv-items-body').addEventListener('click', (e) => {
       if (e.target.classList.contains('il-del')) {
@@ -1180,6 +1224,12 @@
         document.getElementById('inv-bank-code').value = '';
         invResetBuilder();
         setInvoiceDateDefaults();
+        // the tax code is kept: show its rate again, not the 0 just reset (#122)
+        if (document.getElementById('inv-tax-code').value && typeof autofillInvoiceTaxRate === 'function') autofillInvoiceTaxRate();
+        else if (typeof invApplySimpleStandardCode === 'function') {
+          delete document.getElementById('inv-tax-code').dataset.userSet;   // a new invoice starts standard-rated
+          invApplySimpleStandardCode();
+        }
         applyDefaultFormCurrency();
         loadInvoices(data.id);
         loadOwnerDashboard();

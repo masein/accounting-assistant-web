@@ -508,14 +508,14 @@
       return s || String(ccy).toUpperCase();
     }
 
-    // Persian "all amounts are in X" note for the Iranian statements. Reflects
-    // the active reporting currency (ریال vs تومان) instead of always saying
-    // ریال — otherwise a Toman-reporting company sees the wrong unit.
-    const IRAN_UNIT_FA = { IRR: 'ریال' /* ریال */, IRT: 'تومان' /* تومان */ };
+    // "All amounts are in X" note for the Iranian statements, in the UI's language.
+    // Reflects the active reporting currency (rial vs toman) instead of always
+    // saying rial — otherwise a Toman-reporting company sees the wrong unit.
+    const IRAN_UNIT_KEYS = { IRR: 'iranUnitIRR', IRT: 'iranUnitIRT' };
     function iranAmountsNote() {
       const ccy = String(window.__REPORTING_CURRENCY || 'IRR').toUpperCase();
-      const unit = IRAN_UNIT_FA[ccy] || currencySymbol(ccy);
-      return 'کلیه مبالغ به ' + unit + ' است'; // کلیه مبالغ به {unit} است
+      const unit = IRAN_UNIT_KEYS[ccy] ? t(IRAN_UNIT_KEYS[ccy]) : currencySymbol(ccy);
+      return tf('iranAllAmountsIn', { unit });
     }
 
     // The amount with its currency, as js/02b-money.js: «£1,234.50», «-£5.00», «12.962 OMR».

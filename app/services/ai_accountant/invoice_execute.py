@@ -61,7 +61,7 @@ def execute_invoice_proposal(
         from app.api.invoices import create_invoice
         from app.schemas.invoice import InvoiceCreate, InvoiceItemCreate
         items = [InvoiceItemCreate(product_name=l["description"], quantity=l["quantity"], unit_price=plain(l["unit_price"]),
-                                   tax_rate=float(l.get("tax_rate") or 0), description=l.get("description")) for l in p["lines"]]
+                                   tax_rate=(float(l["tax_rate"]) if l.get("tax_rate") is not None else None), tax_code=l.get("tax_code"), description=l.get("description")) for l in p["lines"]]
         read = create_invoice(InvoiceCreate(
             number=p["number"], kind=p["kind"], status="issued", issue_date=date.fromisoformat(p["issue_date"]),
             due_date=date.fromisoformat(p["due_date"]), amount=0, currency=p["currency"], description=p.get("description"),

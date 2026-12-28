@@ -42,6 +42,19 @@ def get_settings(db: Session) -> dict:
     return out
 
 
+def missing_business_address(db: Session) -> bool:
+    """A VAT-registered UK company with no business address saved: its VAT invoices
+    print no supplier address, which a UK VAT invoice must show (#128). Any of the
+    address fields the invoice prints for the seller counts as an address."""
+    from app.models.company_profile import CompanyProfile
+    from app.services.documents.branding import company_country, resolve_company
+    if company_country(resolve_company(db)) != "GB" or not get_settings(db).get("vat_registered"):
+        return False
+    prof = db.execute(select(CompanyProfile)).scalars().first()
+    return prof is None or not any((v or "").strip() for v in
+                                   (prof.address, prof.province, prof.city, prof.postal_code))
+
+
 def valid_vrn(vrn: str) -> bool:
     """A UK VAT registration number: 9 digits (optionally GB-prefixed) whose
     weighted checksum works under the original or the 2010 (+55) rule."""

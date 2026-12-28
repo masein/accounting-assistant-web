@@ -226,12 +226,13 @@ def _body(customer, **over):
             "items": [{"product_name": "Hosting", "quantity": 1, "unit_price": 5_000_000}], **over}
 
 
-def test_create_generates_the_first_invoice_now(auth_client, customer, iran_rates):
-    r = auth_client.post("/recurring-invoices", json=_body(customer))
+def test_create_generates_the_first_invoice_now(auth_client, customer):
+    r = auth_client.post("/recurring-invoices", json=_body(customer, items=[
+        {"product_name": "Hosting", "quantity": 1, "unit_price": 5_000_000, "tax_rate": 0}]))   # 0% VAT outright (#122)
     assert r.status_code == 201, r.text
     t = r.json()
     assert t["generated"]["issued"] == 1 and t["occurrences"] == 1 and t["last_invoice_number"]
-    assert t["total"] == 5_500_000 and t["name"].startswith(customer["name"])   # no-rate standard line bills IR 10% (#122)
+    assert t["total"] == 5_000_000 and t["name"].startswith(customer["name"])
     hist = auth_client.get(f"/recurring-invoices/{t['id']}/invoices").json()
     assert len(hist) == 1 and hist[0]["issue_date"] == date.today().isoformat()
     assert hist[0]["due_date"] == (date.today() + timedelta(days=10)).isoformat()

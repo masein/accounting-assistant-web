@@ -36,6 +36,7 @@ def test_the_form_totals_read_like_the_list(browser):
             expect(page.locator("#inv-grand")).to_contain_text("3,600" if locale == "uk" else "3,300")
             grand = page.inner_text("#inv-grand")
             assert not any("\u06f0" <= ch <= "\u06f9" for ch in grand), grand      # 0–9, as the list
+            assert ("3,600" if locale == "uk" else "3,300") in grand, grand
             goods = page.evaluate("() => getComputedStyle(document.querySelector('#inv-items-body .il-sstid').closest('td')).display")
             if locale == "uk":
                 assert grand.startswith("£"), grand

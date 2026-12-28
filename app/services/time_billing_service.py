@@ -21,7 +21,7 @@ from app.models.entity import Entity
 from app.models.invoice import Invoice
 from app.models.time_billing import BillingRateOverride, Project, TimeEntry
 from app.services.fx_service import get_reporting_currency
-from app.services.locale_service import get_reporting_locale
+from app.services.tax_rate_service import standard_vat_code
 from app.services.book_text import book_date, bt
 from app.core.money import exponent, plain, to_decimal
 
@@ -39,11 +39,6 @@ def _round(x, places: int = 0):
 
 def company_currency(db: Session) -> str:
     return (get_reporting_currency(db) or "IRR").upper()
-
-
-def standard_vat_code(db: Session) -> str | None:
-    loc = (get_reporting_locale(db) or "").strip().lower()
-    return {"uk": "UK_VAT_STANDARD", "ir": "IR_VAT_STANDARD", "om": "OM_VAT_STANDARD", "ae": "AE_VAT_STANDARD"}.get(loc)
 
 
 # ---------------------------------------------------------------------------

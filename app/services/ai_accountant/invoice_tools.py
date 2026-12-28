@@ -226,7 +226,7 @@ class InvoiceLineIn(BaseModel):
     description: str = Field(..., min_length=1)
     quantity: float = Field(1, gt=0)
     unit_price: Money = Field(..., ge=0, description="Pence included: £19.99 is 19.99 (never ×100).")
-    tax_rate: float = Field(0, ge=0, le=100)
+    tax_rate: float | None = Field(None, ge=0, le=100, description="VAT percent; omit for the country's standard rate.")
 
     @field_validator("description", mode="before")
     @classmethod
@@ -271,11 +271,19 @@ class ProposeCreateInvoice(BaseTool):
         currency = (args.currency or get_reporting_currency(ctx.db) or "IRR").upper()
         number = (args.number or f"{'INV' if kind == 'sales' else 'BILL'}-{issue.strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}").strip()
         lines = [l.model_dump() for l in args.lines]
+        # a line with no rate is standard-rated, as the invoice will bill it, not 0% (#122)
+        from app.services.tax_rate_service import standard_vat_code, tax_rate_for
+        std_code = standard_vat_code(ctx.db)
+        std = tax_rate_for(ctx.db, std_code, issue) if std_code else None
+        for l in lines:
+            if l["tax_rate"] is None and std is not None:
+                # the code too, so the posted line carries it as a form-made one does
+                l["tax_rate"], l["tax_code"] = float(std), std_code
         # as the invoice will: each line to the currency's places, then its VAT (app.api.invoices)
         from app.api.invoices import _line_tax
         totals = [round_amount(to_decimal(repr(float(l["quantity"]))) * to_decimal(l["unit_price"]), currency) for l in lines]
         subtotal = sum(totals)
-        tax = sum(_line_tax(t, l["tax_rate"], True, currency) for t, l in zip(totals, lines))
+        tax = sum(_line_tax(t, l["tax_rate"] or 0, True, currency) for t, l in zip(totals, lines))
         if (currency or "").upper() == "IRR":
             from .proposal_tools import _guard_toman
             _guard_toman(ctx, subtotal)       # «۵۰ میلیون تومان» is 500,000,000 rials

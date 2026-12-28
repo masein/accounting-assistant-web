@@ -8,6 +8,7 @@ invoices must still behave exactly as before (regression).
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
@@ -358,3 +359,73 @@ def test_invoice_form_sets_a_zero_rate_from_the_code():
     js = (Path(__file__).resolve().parents[1] / "app/static/js/08-entities-invoices.js").read_text(encoding="utf-8")
     assert "if (rate != null) row.querySelector('.il-rate').value = rate;" in js
     assert "if (rate) row.querySelector('.il-rate').value = rate;" not in js
+
+
+# ─── 6. A standard line sent with no code and no rate (#122) ───────────
+
+@pytest.mark.parametrize("on,rate,total", [(date(2026, 11, 10), 20, 120), (date(2010, 6, 1), 17.5, Decimal("117.5"))])
+def test_uk_standard_line_without_rate_takes_the_standard_rate(uk, on, rate, total):
+    # ns-oracle invoice --country GB --line 1x100@standard → VAT 20.00, total 120.00
+    inv = _invoice(uk, issue_date=on, items=[_item(price=100, tax_treatment="standard")])
+    assert inv.amount == total
+    assert float(inv.items[0].tax_rate) == rate
+    assert inv.items[0].tax_code == "UK_VAT_STANDARD"
+
+
+def test_ir_standard_line_without_rate_takes_the_standard_rate(ir):
+    inv = create_invoice(InvoiceCreate(
+        number="IR-122", kind="sales", issue_date=date(2026, 11, 10), due_date=date(2026, 11, 10),
+        amount=0, currency="IRR", items=[_item(price=1_000_000)],
+    ), ir)
+    assert float(inv.items[0].tax_rate) == 10.0
+    assert inv.amount == 1_100_000
+
+
+@pytest.mark.parametrize("kw", [{"tax_treatment": "zero_rated"}, {"tax_treatment": "exempt"},
+                                {"taxable": False}, {"tax_rate": 0}])
+def test_uk_line_without_rate_not_standard_or_zero_sent_charges_none(uk, kw):
+    inv = _invoice(uk, issue_date=date(2026, 11, 10), items=[_item(price=100, **kw)])
+    assert inv.amount == 100
+
+
+def test_invoice_form_defaults_a_new_line_to_the_standard_code():
+    """A new line in the form was 'Manual rate' at 0%, so a standard-rated sale
+    billed no VAT (#122)."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "app/static/js/08-entities-invoices.js").read_text(encoding="utf-8")
+    assert "ownJurisdiction() + '_VAT_STANDARD'" in js
+    # an Exempt/Zero-rated line picked before the codes load keeps no standard code
+    assert "(treat && treat.value !== 'standard')" in js
+    forms = (Path(__file__).resolve().parents[1] / "app/static/js/10-forms-fx-bank.js").read_text(encoding="utf-8")
+    assert "invApplyStandardCode" in forms
+
+
+def test_single_amount_form_defaults_to_the_standard_code():
+    """The single-amount form was 'Manual rate' at 0% with treatment Standard,
+    so it sent no line and the invoice billed no VAT (#122)."""
+    from pathlib import Path
+    forms = (Path(__file__).resolve().parents[1] / "app/static/js/10-forms-fx-bank.js").read_text(encoding="utf-8")
+    loader = forms[forms.index("async function loadTaxRates"):forms.index("async function autofillInvoiceTaxRate")]
+    assert "invApplySimpleStandardCode();" in loader
+    helper = forms[forms.index("function invApplySimpleStandardCode"):]
+    assert "ownJurisdiction() + '_VAT_STANDARD'" in helper
+    # only while still standard-rated, and never over a code the user picked (Manual rate included)
+    assert "treat.value !== 'standard'" in helper and "sel.dataset.userSet === '1'" in helper
+    assert "e.target.dataset.userSet = '1'" in forms
+
+
+def test_a_rate_typed_over_an_automatic_code_clears_it():
+    """A code bills its own rate (#93), so a rate typed over the standard code
+    the form set for the user would show one VAT figure and bill another. The
+    typed rate puts the code back to Manual rate (#122). The browser test
+    tests_e2e/test_invoice_form_totals.py drives this in a real form."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "app/static/js"
+    inv = (root / "08-entities-invoices.js").read_text(encoding="utf-8")
+    rows = inv[inv.index("addEventListener('input', (e) => {\n      const row = e.target.classList.contains('il-rate')"):]
+    rows = rows[:rows.index("});")]
+    assert "row.dataset.autoCode !== '1'" in rows and "row.querySelector('.il-code').value = ''" in rows
+    forms = (root / "10-forms-fx-bank.js").read_text(encoding="utf-8")
+    single = forms[forms.index("getElementById('inv-tax-rate').addEventListener('input'"):]
+    single = single[:single.index("});")]
+    assert "sel.dataset.autoCode !== '1'" in single and "sel.value = ''" in single

@@ -135,6 +135,15 @@ def tax_rate_for(db: Session, code: str, on_date: date) -> float | None:
     return None
 
 
+def standard_vat_code(db: Session) -> str | None:
+    """The company's own standard-rate code (its reporting locale's), e.g.
+    ``UK_VAT_STANDARD``, or None for a locale without one. One place for the
+    invoice API, the assistant and time billing (#122)."""
+    from app.services.locale_service import get_reporting_locale
+    juris = LOCALE_JURISDICTION.get((get_reporting_locale(db) or "").strip().lower())
+    return f"{juris}_VAT_STANDARD" if juris else None
+
+
 def code_jurisdiction(db: Session, code: str) -> str | None:
     """The jurisdiction a tax code belongs to, or None for an unknown code."""
     return db.execute(

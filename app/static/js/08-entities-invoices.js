@@ -222,12 +222,27 @@
       if (delBtn) deleteEntity(delBtn);
     });
 
+    // A VAT-registered UK company with no business address saved: every VAT invoice it
+    // issues lacks the supplier address, whichever route issued it (#128).
+    async function renderUkAddressWarning() {
+      const box = document.getElementById('inv-uk-address-warning');
+      if (!box) return;
+      let missing = false;
+      try {
+        const res = await fetch(API + '/tax/uk/settings');
+        missing = res.ok && !!(await res.json()).missing_business_address;
+      } catch (_) { missing = false; }
+      box.textContent = missing ? t('invUkNoAddressWarning') : '';
+      box.hidden = !missing;
+    }
+
     // ═══════ Invoices list ═══════
     let _invoicesCache = [];
     async function loadInvoices(highlightId) {
       if (!onPage('invoices')) return;    // reloads when it opens (loadPageData)
       if (typeof highlightId !== 'string' && typeof highlightId !== 'number') highlightId = null;
       loadTaxRates();
+      renderUkAddressWarning();
       try {
         const res = await fetch(API + '/invoices');
         const list = await res.json();

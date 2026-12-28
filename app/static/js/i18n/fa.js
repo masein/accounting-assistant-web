@@ -2164,6 +2164,7 @@ window.I18N_PACKS.fa = Object.assign({
         msgEntityAdded: "طرف حساب افزوده شد.",
         msgInvoiceCreateError: "خطا در ساخت فاکتور.",
         msgInvoiceCreated: "فاکتور ساخته شد.",
+        invUkNoAddressWarning: "نشانی کسب‌وکار شرکت شما ثبت نشده است، پس فاکتورهای مالیات بر ارزش افزودهٔ شما نشانی ندارند. فاکتور مالیات بر ارزش افزودهٔ بریتانیا باید نشانی فروشنده را نشان دهد: آن را در تنظیمات ← مشخصات و برند شرکت وارد کنید.",
         msgChooseInvoiceFile: "ابتدا تصویر یا PDF فاکتور را انتخاب کنید.",
         msgScanningInvoice: "در حال خواندن فاکتور…",
         msgInvoiceScannedCreated: "فاکتور خوانده و ساخته شد.",

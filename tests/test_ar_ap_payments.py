@@ -102,7 +102,7 @@ def _issue(db, *, kind="sales", amount=1000, currency="GBP", days_due=30):
     today = date.today()
     out = create_invoice(InvoiceCreate(
         number=f"INV-{uuid.uuid4().hex[:6]}", kind=kind,
-        issue_date=today, due_date=today + timedelta(days=days_due),
+        issue_date=min(today, today + timedelta(days=days_due)), due_date=today + timedelta(days=days_due),
         amount=amount, currency=currency, status="issued",
     ), db)
     return out

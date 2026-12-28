@@ -613,6 +613,7 @@ async def ocr_import_invoice(
 
     created_invoice: InvoiceRead | None = None
     if create:
+        _assert_due_not_before_issue(suggested.issue_date, suggested.due_date)
         _assert_number_free(db, suggested.number.strip(), suggested.kind, status=suggested.status)
         row = Invoice(
             number=suggested.number.strip(),
@@ -732,6 +733,13 @@ def _flush_new_invoice(db: Session, row: Invoice) -> None:
     _flush_number(db, row)
 
 
+def _assert_due_not_before_issue(issue: date, due: date) -> None:
+    """An invoice can't fall due before it is issued: it was saved and was
+    overdue (in aging and reminders) from the moment it was made (#69)."""
+    if due < issue:
+        raise HTTPException(status_code=422, detail="due_date is before the invoice's issue date.")
+
+
 def insert_invoice(db: Session, payload: InvoiceCreate) -> Invoice:
     """Validate, insert and (when issued) recognise an invoice — flushed but
     NOT committed, so a caller can create an invoice as part of a larger unit
@@ -741,6 +749,7 @@ def insert_invoice(db: Session, payload: InvoiceCreate) -> Invoice:
     if not number:
         raise HTTPException(status_code=422, detail="Invoice number is empty.")
     status = _validate_status(payload.status)
+    _assert_due_not_before_issue(payload.issue_date, payload.due_date)
     _assert_number_free(db, number, kind, status=status)
     _assert_entity(db, payload.entity_id)
     row = Invoice(
@@ -861,6 +870,8 @@ def update_invoice(invoice_id: UUID, payload: InvoiceUpdate, db: Session = Depen
                 detail=(f"This invoice is already in the books, so its {changed} can't change here. Record a "
                         f"payment or a credit note, or void it and issue a new one."),
             )
+    if payload.issue_date is not None or payload.due_date is not None:
+        _assert_due_not_before_issue(payload.issue_date or row.issue_date, payload.due_date or row.due_date)
     number = row.number
     if payload.number is not None:
         number = payload.number.strip()

@@ -23,7 +23,7 @@ from app.schemas.entity import (
 )
 
 from app.utils.ir_ids import valid_economic_code, valid_party_national_id
-from app.utils.text import fold_fa, fold_sql  # noqa: E402
+from app.utils.text import fold_fa, fold_search, fold_search_sql, fold_sql  # noqa: E402
 
 router = APIRouter(prefix="/entities", tags=["entities"])
 
@@ -62,7 +62,7 @@ def list_entities(
     if type:
         q = q.where(Entity.type == type.strip().lower())
     if search and search.strip():
-        q = q.where(fold_sql(Entity.name).ilike(f"%{fold_fa(search.strip())}%"))
+        q = q.where(fold_search_sql(Entity.name).ilike(f"%{fold_search(search.strip())}%"))
     entities = db.execute(q).scalars().all()
     # a party made from an account shows that account's code (scenario X2)
     from app.models.account import Account

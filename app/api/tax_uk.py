@@ -40,7 +40,9 @@ class MtdSettingsPayload(BaseModel):
 
 @router.get("/settings")
 def get_settings(db: Session = Depends(get_db)) -> dict:
-    return S.get_settings(db)
+    # missing_business_address: every VAT invoice the company issues, whichever route
+    # issued it, lacks the supplier address; the invoices page warns about it (#128).
+    return S.get_settings(db) | {"missing_business_address": S.missing_business_address(db)}
 
 
 @router.put("/settings")

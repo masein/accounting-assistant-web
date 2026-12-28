@@ -2120,6 +2120,7 @@ window.I18N_PACKS.es = Object.assign({
         msgEntityAdded: "Tercero añadido.",
         msgInvoiceCreateError: "Error al crear la factura.",
         msgInvoiceCreated: "Factura creada.",
+        invUkNoAddressWarning: "Tu empresa no tiene guardada una dirección comercial, así que tus facturas con IVA no muestran ninguna. Una factura con IVA del Reino Unido debe mostrar la dirección del proveedor: añádela en Configuración → Perfil y marca de la empresa.",
         msgChooseInvoiceFile: "Elige primero una imagen o PDF de la factura.",
         msgScanningInvoice: "Leyendo la factura…",
         msgInvoiceScannedCreated: "Factura leída y creada.",

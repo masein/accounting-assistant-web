@@ -2120,6 +2120,7 @@ window.I18N_PACKS.ar = Object.assign({
         msgEntityAdded: "تمت إضافة الطرف.",
         msgInvoiceCreateError: "خطأ في إنشاء الفاتورة.",
         msgInvoiceCreated: "تم إنشاء الفاتورة.",
+        invUkNoAddressWarning: "لا يوجد عنوان تجاري محفوظ لشركتك، لذا لا تُظهر فواتيرك الضريبية أي عنوان. يجب أن تُظهر الفاتورة الضريبية في المملكة المتحدة عنوان المورّد: أضفه من الإعدادات ← ملف الشركة والعلامة التجارية.",
         msgChooseInvoiceFile: "اختر صورة الفاتورة أو ملف PDF أولاً.",
         msgScanningInvoice: "جارٍ قراءة الفاتورة…",
         msgInvoiceScannedCreated: "تمت قراءة الفاتورة وإنشاؤها.",

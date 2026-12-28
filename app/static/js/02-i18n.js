@@ -2169,6 +2169,7 @@
         msgEntityAdded: "Entity added.",
         msgInvoiceCreateError: "Error creating invoice.",
         msgInvoiceCreated: "Invoice created.",
+        invUkNoAddressWarning: "Your company has no business address saved, so your VAT invoices don't show one. A UK VAT invoice must show the supplier's address: add it under Settings → Company profile & branding.",
         msgChooseInvoiceFile: "Choose an invoice image/PDF first.",
         msgScanningInvoice: "Scanning invoice...",
         msgInvoiceScannedCreated: "Invoice scanned and created.",

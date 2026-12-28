@@ -25,3 +25,26 @@ def fold_sql(column):
     for a, b in _PAIRS:
         expr = func.replace(expr, a, b)
     return expr
+
+
+# A search also ignores the word gap: «پارس‌نوین» is typed with a half-space
+# (ZWNJ) on a desktop, with a space or nothing at all on a phone keyboard.
+_GAPS = ("‌", " ")
+
+
+def fold_search(text):
+    """``fold_fa(text)`` without half-spaces and spaces, for a substring search."""
+    if not isinstance(text, str):
+        return text
+    text = fold_fa(text)
+    for gap in _GAPS:
+        text = text.replace(gap, "")
+    return text
+
+
+def fold_search_sql(column):
+    """The SQL expression of ``column`` folded like ``fold_search``."""
+    expr = fold_sql(column)
+    for gap in _GAPS:
+        expr = func.replace(expr, gap, "")
+    return expr

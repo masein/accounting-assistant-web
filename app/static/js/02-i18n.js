@@ -3347,6 +3347,8 @@
         mailSendersPlaceholder: 'statements@bank.example, Bank name\n@bank.example, Bank name',
         equityAmountHintPlaces: 'Amounts are in {currency}, as everywhere in the books.',
         payrollRulesUpto: 'up to {amount}: {rate}',
+        payrollRuleSetTitle_ir: 'Labour law and budget',
+        payrollRuleSetTitle_uk: 'PAYE and National Insurance',
         timeRateScope_project: 'project',
         timeRateScope_client: 'client',
         timeRateScope_default: 'default',

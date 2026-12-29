@@ -808,6 +808,13 @@
       if (!rs) return `<p style="color:var(--text-muted);">${t('payrollRulesNone')}</p>`;
       const p = rs.params || {};
       const cur = p.currency || prCur();
+      // each figure its own left-to-right run (#48): in Arabic and Persian «حتى 1,048.00: 0%» put the colon
+      // and «%» on the wrong side, and «4,189.00 GBP» read «GBP 4,189.00»
+      const ltr = (s) => `<bdi dir="ltr">${s}</bdi>`;
+      const figures = (s) => String(s).replace(/[0-9۰-۹][0-9۰-۹.,٬٫]*[%٪]?/g, ltr);
+      // a seeded rule set by its title in the page's language, its stored name otherwise
+      const titleKey = 'payrollRuleSetTitle_' + rs.locale;
+      const title = rs.seeded_name && t(titleKey) !== titleKey ? t(titleKey) : rs.name;
       // each bracket says «up to»: «۱,۰۴۸/۰۰: ۰٪» alone was cryptic (Persian copy review, 2026-10-31)
       const brackets = joinParts((p.tax_brackets || []).map(b => b.upto == null
         ? `${t('payrollRulesAbove')} ${Math.round(b.rate * 100)}%`
@@ -816,20 +823,20 @@
       const item = (label, val) => `<div><span style="color:var(--text-muted);">${t(label)}:</span> ${val}</div>`;
       // A figure only where the rule set has one: a UK set leaves Iran's
       // allowances at 0, and showed "Housing allowance: 0 GBP".
-      const money = (label, n) => (Number(n) > 0 ? item(label, `${formatAmount(n, cur)} ${cur}`) : '');
-      return `<div style="font-weight:600;margin-bottom:0.3rem;"><bdi>${escapeHtml(rs.name)}</bdi> (${escapeHtml(localDigits(rs.year))}) — ${escapeHtml(formatDateRange(rs.effective_from, rs.effective_to))}</div>
+      const money = (label, n) => (Number(n) > 0 ? item(label, ltr(`${formatAmount(n, cur)} ${escapeHtml(cur)}`)) : '');
+      return `<div style="font-weight:600;margin-bottom:0.3rem;"><bdi>${escapeHtml(title)}</bdi> (${ltr(escapeHtml(localDigits(rs.year)))}) — ${escapeHtml(formatDateRange(rs.effective_from, rs.effective_to))}</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.25rem 1rem;">
           ${money('payrollRulesMinWage', p.min_wage_daily)}
           ${money('payrollRulesHousing', p.housing_allowance)}
           ${money('payrollRulesGrocery', p.grocery_allowance)}
           ${money('payrollRulesChild', p.child_allowance_per_child)}
           ${money('payrollRulesSeniority', p.seniority_daily)}
-          ${item('payrollRulesInsurance', shown(`${Math.round((p.insurance_employee_rate || 0) * 100)}% / ${Math.round((p.insurance_employer_rate || 0) * 100)}%`))}
+          ${item('payrollRulesInsurance', figures(shown(`${Math.round((p.insurance_employee_rate || 0) * 100)}% / ${Math.round((p.insurance_employer_rate || 0) * 100)}%`)))}
           ${money('payrollRulesFloor', p.insurance_floor)}
-          ${item('payrollRulesCeiling', p.insurance_ceiling == null ? '—' : `${formatAmount(p.insurance_ceiling, cur)} ${cur}`)}
-          ${Number(p.overtime_multiplier) > 1 ? item('payrollRulesOvertime', shown(`× ${p.overtime_multiplier}`)) : ''}
+          ${item('payrollRulesCeiling', p.insurance_ceiling == null ? '—' : ltr(`${formatAmount(p.insurance_ceiling, cur)} ${escapeHtml(cur)}`))}
+          ${Number(p.overtime_multiplier) > 1 ? item('payrollRulesOvertime', ltr(shown(`× ${p.overtime_multiplier}`))) : ''}
         </div>
-        <div style="margin-top:0.3rem;"><span style="color:var(--text-muted);">${t('payrollRulesBrackets')}:</span> ${shown(brackets) || '—'}</div>`;
+        <div style="margin-top:0.3rem;"><span style="color:var(--text-muted);">${t('payrollRulesBrackets')}:</span> ${figures(shown(brackets)) || '—'}</div>`;
     }
 
     function prFillRuleEditor(rs) {

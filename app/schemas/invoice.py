@@ -56,6 +56,10 @@ class InvoiceItemCreate(InvoiceItemBase):
     def _product_name(cls, v):
         return v.strip() if isinstance(v, str) else v
 
+    # None (not sent) means "the code's rate, else the country's standard rate";
+    # it survives a template saved and read back, where 0 would not (#122)
+    tax_rate: float | None = Field(default=None, ge=0, le=100, description="VAT/sales-tax percent, e.g. 20; omit to take the code's rate or the standard rate")
+
 
 class InvoiceItemRead(InvoiceItemBase):
     id: UUID

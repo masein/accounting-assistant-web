@@ -252,12 +252,18 @@ def rules_in_force(db: Session, locale: str, on: date) -> RulesInForce | None:
     return None
 
 
+# A rule set still named as seeded is titled in the page's language (#48): the stored names are Persian
+# («قانون کار و بودجه ۱۴۰۵») and English, and showed as such in Arabic. A name a super-admin wrote shows as written.
+_SEEDED_NAMES = {(spec["locale"], spec["year"]): spec["name"] for spec in DEFAULT_RULE_SETS}
+
+
 def rule_set_read(r: PayrollRuleSet) -> dict:
     return {
         "id": str(r.id),
         "locale": r.locale,
         "year": r.year,
         "name": r.name,
+        "seeded_name": _SEEDED_NAMES.get((r.locale, r.year)) == r.name,
         "effective_from": r.effective_from.isoformat(),
         "effective_to": r.effective_to.isoformat() if r.effective_to else None,
         "params": stored_params(r).model_dump(),

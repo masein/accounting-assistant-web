@@ -228,6 +228,21 @@ def test_other_currencies_are_listed_not_summed(db, co):
     assert rep["sales"] == [] and len(rep["other_currency"]) == 1 and rep["ready"] is False
 
 
+def test_toman_is_left_out_of_both_the_tax_summary_and_the_vat_return(db, co):
+    """Issue #80: a toman (IRT) invoice is listed, not added, by both reports,
+    so the tax summary and the seasonal VAT return stay in step."""
+    from app.services.tax_service import compute_tax_summary
+    a = _party(db, co, "Alpha Ltd")
+    _invoice(db, co, entity=a, base=2_000_000)
+    irt = _invoice(db, co, entity=a, base=1_000_000, currency="IRT")
+    with use_company(co["company"].id):
+        summary = compute_tax_summary(db, SUMMER_1405.start, SUMMER_1405.end)
+        ret = tax_ir.vat_return(db, SUMMER_1405)
+    assert summary["output_tax"] == ret["output_vat"] == 200_000
+    assert [o["number"] for o in summary["other_currency"]] == [irt.number]
+    assert ret["other_currency_invoices"] == 1
+
+
 def test_vat_return_and_reconciliation(db, co):
     a = _party(db, co, "Alpha Ltd")
     s = _party(db, co, "Supplier S", kind="supplier")

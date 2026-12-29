@@ -35,11 +35,13 @@
           sel.innerHTML = `<option value="">${t('taxCodeNone')}</option>`
             + _taxRateCodes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
           sel.value = cur;
+          invApplySimpleStandardCode();
         }
         // Refresh any open builder-row tax-code selects now that codes loaded.
         if (typeof invTaxCodeOptions === 'function') {
           document.querySelectorAll('#inv-items-body .il-code').forEach(s => {
             const cur = s.value; s.innerHTML = invTaxCodeOptions(cur);
+            if (typeof invApplyStandardCode === 'function') invApplyStandardCode(s.closest('tr'));
           });
         }
         // Render the admin list.
@@ -62,9 +64,36 @@
         const res = await fetch(API + '/reports/tax-rates/effective?code=' + encodeURIComponent(code) + '&on=' + encodeURIComponent(on));
         if (!res.ok) return;
         const data = await res.json();
-        if (data.rate != null) rateInput.value = data.rate;
+        // not over a rate typed (and the code cleared) while this was loading
+        if (data.rate != null && document.getElementById('inv-tax-code').value === code) rateInput.value = data.rate;
       } catch (e) { /* ignore */ }
     }
+    // The single-amount form is standard-rated at the country's standard code,
+    // not "Manual rate" 0%, until the user picks a code (#122).
+    function invApplySimpleStandardCode() {
+      const sel = document.getElementById('inv-tax-code');
+      const treat = document.getElementById('inv-tax-treatment');
+      const std = ownJurisdiction() + '_VAT_STANDARD';
+      if (!sel || sel.dataset.userSet === '1' || sel.value || !ownJurisdiction()
+          || (treat && treat.value !== 'standard')
+          || ![...sel.options].some(o => o.value === std)) return;
+      sel.value = std;
+      sel.dataset.autoCode = '1';                  // set for the user, not by them
+      autofillInvoiceTaxRate();
+    }
+    document.getElementById('inv-tax-code').addEventListener('change', (e) => {
+      e.target.dataset.userSet = '1';
+      delete e.target.dataset.autoCode;
+    });
+    // A rate typed over the standard code set for the user is the rate they mean:
+    // the code would bill its own rate (#93), so it goes back to Manual rate (#122).
+    document.getElementById('inv-tax-rate').addEventListener('input', () => {
+      const sel = document.getElementById('inv-tax-code');
+      if (sel.dataset.autoCode !== '1') return;
+      delete sel.dataset.autoCode;
+      sel.dataset.userSet = '1';
+      sel.value = '';
+    });
     document.getElementById('inv-tax-code').addEventListener('change', autofillInvoiceTaxRate);
     document.getElementById('inv-issue').addEventListener('change', () => {
       if (document.getElementById('inv-tax-code').value) autofillInvoiceTaxRate();

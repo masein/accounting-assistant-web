@@ -191,7 +191,15 @@
     // A plain figure in the page's digits, as it is (formatNum pads money to its places): «۱,۲۳۴٫۵» in
     // Persian (localDigits turns the decimal point into «٫»), "1,234.5" elsewhere.
     function fmtNum(n, opts) {
-      return localDigits(Number(n).toLocaleString(numLocale(), opts));
+      return isolateSign(localDigits(Number(n).toLocaleString(numLocale(), opts)));
+    }
+    // A negative figure in Arabic or Persian: a bare «-9,392» shows as «9,392-» in a right-to-left line, so a
+    // loss reads like a profit (#5). Isolated left-to-right with its sign first, as formatMoney does (#143):
+    // «⁦-9,392⁩», fa's true minus «⁦−۹٬۳۹۲⁩» (the arabext locale's own marks around «-» are dropped).
+    function isolateSign(s) {
+      const m = /^\u200e?-\u200e?/.exec(s);
+      if (!m || !_uiIsRtl()) return s;
+      return '\u2066' + (_uiIsPersian() ? '\u2212' : '-') + s.slice(m[0].length) + '\u2069';
     }
     function _uiIsRtl() {
       const lang = typeof currentLanguage !== 'undefined' ? currentLanguage : 'en';

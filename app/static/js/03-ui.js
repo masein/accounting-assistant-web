@@ -411,7 +411,7 @@
       let tail = dot < 0 ? '' : s.slice(dot);
       if (tail.length === 2) tail += '0';
       // in Persian «۱٬۲۳۴٬۵۶۷», as the chat and the phone write it (localDigits)
-      return localDigits(head.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + tail);
+      return isolateSign(localDigits(head.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + tail));
     }
     // An exchange rate: every digit of a large one (a gold coin in rials), six
     // significant ones of a tiny one (rials into dollars), never 1e-7.

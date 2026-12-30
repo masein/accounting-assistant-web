@@ -3325,6 +3325,8 @@ window.I18N_PACKS.es = Object.assign({
         mailSendersPlaceholder: 'statements@bank.example, Nombre del banco\n@bank.example, Nombre del banco',
         equityAmountHintPlaces: 'Los importes van en {currency}, como en todos los libros.',
         payrollRulesUpto: 'hasta {amount}: {rate}',
+        payrollRuleSetTitle_ir: 'Ley laboral y presupuesto',
+        payrollRuleSetTitle_uk: 'PAYE y Seguro Nacional',
         timeRateScope_project: 'proyecto',
         timeRateScope_client: 'cliente',
         timeRateScope_default: 'predeterminada',

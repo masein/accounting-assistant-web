@@ -3339,6 +3339,8 @@ window.I18N_PACKS.fa = Object.assign({
         mailSendersPlaceholder: 'statements@bank.example, نام بانک\n@bank.example, نام بانک',
         equityAmountHintPlaces: 'مبالغ به {currency} است، مانند سایر بخش‌های دفاتر.',
         payrollRulesUpto: 'تا {amount}: {rate}',
+        payrollRuleSetTitle_ir: 'قانون کار و بودجه',
+        payrollRuleSetTitle_uk: 'مالیات حقوق و بیمه ملی',
         timeRateScope_project: 'پروژه',
         timeRateScope_client: 'مشتری',
         timeRateScope_default: 'پیش‌فرض',

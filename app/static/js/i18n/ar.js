@@ -3325,6 +3325,8 @@ window.I18N_PACKS.ar = Object.assign({
         mailSendersPlaceholder: 'statements@bank.example, اسم البنك\n@bank.example, اسم البنك',
         equityAmountHintPlaces: 'المبالغ بـ{currency}، كما في كل الدفاتر.',
         payrollRulesUpto: 'حتى {amount}: {rate}',
+        payrollRuleSetTitle_ir: 'قانون العمل والميزانية',
+        payrollRuleSetTitle_uk: 'ضريبة الرواتب والتأمين الوطني',
         timeRateScope_project: 'المشروع',
         timeRateScope_client: 'العميل',
         timeRateScope_default: 'الافتراضي',

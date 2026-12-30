@@ -398,13 +398,20 @@ def _build_invoice_items(
     reading a stored template back."""
     from app.services.tax_rate_service import (
         CODE_TREATMENTS, JURISDICTION_NAMES, JURISDICTION_TREATMENTS, LOCALE_JURISDICTION, OWN_CODES_ONLY,
-        TREATMENT_NAMES, TREATMENTS, code_jurisdiction, rates_in_force, tax_rate_for,
+        TREATMENT_NAMES, TREATMENTS, code_jurisdiction, rates_in_force, standard_vat_code, tax_rate_for,
     )
 
     rows: list[InvoiceItem] = []
     subtotal = 0
     tax_total = 0
     cur = currency or (default_currency(db, None) if db is not None else None)
+    # a standard-rated line sent with neither a code nor a rate takes this (#122);
+    # also when only reading a template back, so its total is what it bills
+    std_code = None
+    if db is not None and on_date is not None and payload_items:
+        std_code = standard_vat_code(db)
+        if std_code and tax_rate_for(db, std_code, on_date) is None:
+            std_code = None
     juris = valid_rates = None
     if check_tax and db is not None and on_date is not None and payload_items:
         from app.services.locale_service import get_reporting_locale
@@ -430,7 +437,14 @@ def _build_invoice_items(
         if treatment not in TREATMENTS:
             treatment = "standard"
         tax_code = (getattr(raw, "tax_code", None) or None)
-        tax_rate = float(getattr(raw, "tax_rate", 0) or 0)
+        sent_rate = getattr(raw, "tax_rate", None)
+        rate_sent = sent_rate is not None
+        tax_rate = float(sent_rate or 0)
+        # A standard-rated line sent with neither a code nor a rate is billed at
+        # the country's standard rate, not 0% (#122); a rate of 0 sent is kept.
+        if (std_code and not tax_code and not rate_sent and treatment == "standard"
+                and bool(getattr(raw, "taxable", True))):
+            tax_code = std_code
         # The code decides the rate as of the invoice date; a rate sent with it is
         # only used when the code has none then (#93: UK_VAT_ZERO sent with 20 billed 20%).
         if tax_code and db is not None and on_date is not None:
@@ -613,6 +627,7 @@ async def ocr_import_invoice(
 
     created_invoice: InvoiceRead | None = None
     if create:
+        _assert_due_not_before_issue(suggested.issue_date, suggested.due_date)
         _assert_number_free(db, suggested.number.strip(), suggested.kind, status=suggested.status)
         row = Invoice(
             number=suggested.number.strip(),
@@ -732,6 +747,13 @@ def _flush_new_invoice(db: Session, row: Invoice) -> None:
     _flush_number(db, row)
 
 
+def _assert_due_not_before_issue(issue: date, due: date) -> None:
+    """An invoice can't fall due before it is issued: it was saved and was
+    overdue (in aging and reminders) from the moment it was made (#69)."""
+    if due < issue:
+        raise HTTPException(status_code=422, detail="due_date is before the invoice's issue date.")
+
+
 def insert_invoice(db: Session, payload: InvoiceCreate) -> Invoice:
     """Validate, insert and (when issued) recognise an invoice — flushed but
     NOT committed, so a caller can create an invoice as part of a larger unit
@@ -741,6 +763,7 @@ def insert_invoice(db: Session, payload: InvoiceCreate) -> Invoice:
     if not number:
         raise HTTPException(status_code=422, detail="Invoice number is empty.")
     status = _validate_status(payload.status)
+    _assert_due_not_before_issue(payload.issue_date, payload.due_date)
     _assert_number_free(db, number, kind, status=status)
     _assert_entity(db, payload.entity_id)
     row = Invoice(
@@ -861,6 +884,8 @@ def update_invoice(invoice_id: UUID, payload: InvoiceUpdate, db: Session = Depen
                 detail=(f"This invoice is already in the books, so its {changed} can't change here. Record a "
                         f"payment or a credit note, or void it and issue a new one."),
             )
+    if payload.issue_date is not None or payload.due_date is not None:
+        _assert_due_not_before_issue(payload.issue_date or row.issue_date, payload.due_date or row.due_date)
     number = row.number
     if payload.number is not None:
         number = payload.number.strip()
